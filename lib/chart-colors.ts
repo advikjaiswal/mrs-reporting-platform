@@ -43,6 +43,20 @@ export function statusColor(status: "Submitted" | "In Progress" | "Not Started")
   return STATUS.muted;
 }
 
+// Decorative, one-off accents for KPI-card icon chips — each icon stands
+// alone (not a comparable data series), so these aren't bound by the fixed
+// categorical order above; chosen to read as a varied, tasteful set.
+export const ICON_ACCENTS = [
+  "#2a78d6", // blue
+  "#0ca30c", // green
+  "#1baf7a", // teal
+  "#eda100", // amber
+  "#e87ba4", // pink
+  "#7c5cd6", // violet
+  "#eb6834", // orange
+  "#0e9bb3", // cyan
+];
+
 export function orgStatusColor(status: "Ongoing" | "Completed" | "Extended"): string {
   if (status === "Completed") return SERIES.planned;
   if (status === "Extended") return STATUS.warning;

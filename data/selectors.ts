@@ -71,15 +71,21 @@ export function programmesByThematicArea(): { theme: ThematicArea; count: number
   })).filter((row) => row.count > 0);
 }
 
+/**
+ * Output indicators within a theme use incompatible units (trees planted
+ * vs. villages engaged vs. camera traps deployed) — summing their raw
+ * target/actual values would let the largest-unit indicator swamp the
+ * chart. Averaging each indicator's own achievement % instead normalizes
+ * that away and is the metric an "achievement by theme" chart actually
+ * means.
+ */
 export function outputAchievementByTheme(): { theme: ThematicArea; target: number; achieved: number }[] {
   return THEMATIC_AREAS.map((theme) => {
     const programmeIds = new Set(programmes.filter((p) => p.thematicArea === theme).map((p) => p.id));
     const rows = outputIndicators.filter((o) => programmeIds.has(o.programmeId));
-    return {
-      theme,
-      target: rows.reduce((s, r) => s + r.annualTarget, 0),
-      achieved: rows.reduce((s, r) => s + r.annualActual, 0),
-    };
+    if (rows.length === 0) return { theme, target: 0, achieved: 0 };
+    const avgPct = average(rows.map((r) => Math.round((r.annualActual / r.annualTarget) * 100)));
+    return { theme, target: 100, achieved: avgPct };
   }).filter((row) => row.target > 0);
 }
 
@@ -87,12 +93,20 @@ export function outcomeAchievementByTheme(): { theme: ThematicArea; target: numb
   return THEMATIC_AREAS.map((theme) => {
     const programmeIds = new Set(programmes.filter((p) => p.thematicArea === theme).map((p) => p.id));
     const rows = outcomeIndicators.filter((o) => programmeIds.has(o.programmeId));
-    return {
-      theme,
-      target: rows.reduce((s, r) => s + r.target, 0),
-      achieved: rows.reduce((s, r) => s + r.actual, 0),
-    };
+    if (rows.length === 0) return { theme, target: 0, achieved: 0 };
+    const avgPct = average(rows.map((r) => Math.round((r.actual / r.target) * 100)));
+    return { theme, target: 100, achieved: avgPct };
   }).filter((row) => row.target > 0);
+}
+
+export function programmeCountByState(): { state: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const p of programmes) {
+    for (const loc of p.location) {
+      counts.set(loc.state, (counts.get(loc.state) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()].map(([state, count]) => ({ state, count }));
 }
 
 export function portfolioImpactByLevel() {
