@@ -1,5 +1,13 @@
-import { ComingSoon } from "@/components/dashboard/coming-soon";
+import { notFound } from "next/navigation";
+import { AnnualReportForm } from "@/components/form/annual-report-form";
+import { getOrgBySlug } from "@/data/selectors";
+import { formSections } from "@/data/form-sections";
+import { formGuidance } from "@/data/form-guidance";
 
-export default function AnnualReportFormPage() {
-  return <ComingSoon title="Annual Report form" description="The full 3-panel, 10-section form build lands in Phase 5." />;
+export default async function AnnualReportFormPage({ params }: { params: Promise<{ orgSlug: string }> }) {
+  const { orgSlug } = await params;
+  const org = getOrgBySlug(orgSlug);
+  if (!org) notFound();
+
+  return <AnnualReportForm orgSlug={orgSlug} sections={formSections} guidance={formGuidance} />;
 }
