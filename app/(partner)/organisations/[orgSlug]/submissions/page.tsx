@@ -23,7 +23,7 @@ export default async function OrgSubmissionsPage({ params }: { params: Promise<{
               A submission history list is coming in a later build phase. For now, open the live Annual Report form directly.
             </p>
           </div>
-          <Button render={<Link href={`/annual-report/${orgSlug}`} />} className="mt-2">
+          <Button render={<Link href={`/annual-report/${orgSlug}`} />} nativeButton={false} className="mt-2">
             Open Annual Report form
           </Button>
         </CardContent>

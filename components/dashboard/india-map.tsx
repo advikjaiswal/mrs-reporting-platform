@@ -34,7 +34,7 @@ export function IndiaMap(props: IndiaMapProps) {
   const [hovered, setHovered] = useState<string | null>(null);
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4">
       <svg viewBox="0 0 100 100" className="h-[180px] w-auto flex-1" role="img" aria-label="Map of India showing programme coverage by state">
         <path d={INDIA_OUTLINE_PATH} fill="var(--muted)" stroke="var(--border)" strokeWidth={0.6} />
         {props.mode === "national" &&

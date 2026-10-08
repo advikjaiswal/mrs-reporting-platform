@@ -12,7 +12,9 @@ export default function NotFound() {
         <h1 className="text-lg font-semibold text-foreground">Page not found</h1>
         <p className="mt-1 text-sm text-muted-foreground">That route doesn&apos;t exist in this build.</p>
       </div>
-      <Button render={<Link href="/portfolio" />}>Back to Portfolio Overview</Button>
+      <Button render={<Link href="/portfolio" />} nativeButton={false}>
+        Back to Portfolio Overview
+      </Button>
     </div>
   );
 }

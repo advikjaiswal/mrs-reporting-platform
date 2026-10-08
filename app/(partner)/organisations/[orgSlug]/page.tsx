@@ -12,6 +12,7 @@ import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ICON_ACCENTS, SERIES } from "@/lib/chart-colors";
+import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
 import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
 import {
   getOrgBySlug,
@@ -115,7 +116,7 @@ export default async function PartnerOverviewPage({ params }: { params: Promise<
           <GroupedBarChart
             categoryKey="category"
             data={financialLines.map((l) => ({
-              category: l.category.split(" ")[0],
+              category: SHORT_CATEGORY_LABEL[l.category as keyof typeof SHORT_CATEGORY_LABEL],
               budgeted: Number((l.budgeted / 1_00_000).toFixed(1)),
               actual: Number((l.actual / 1_00_000).toFixed(1)),
               variance: Number(((l.budgeted - l.actual) / 1_00_000).toFixed(1)),

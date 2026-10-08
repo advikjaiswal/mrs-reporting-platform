@@ -12,6 +12,8 @@ import { RankedBarChart } from "@/components/charts/ranked-bar-chart";
 import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
 import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { ICON_ACCENTS, SERIES, STATUS } from "@/lib/chart-colors";
+import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
+import { SHORT_THEME_LABEL } from "@/lib/theme-labels";
 import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
 import {
   getPortfolioKpis,
@@ -121,7 +123,7 @@ export default function PortfolioOverviewPage() {
             <GroupedBarChart
               categoryKey="category"
               data={financials.map((f) => ({
-                category: f.category.split(" ")[0],
+                category: SHORT_CATEGORY_LABEL[f.category as keyof typeof SHORT_CATEGORY_LABEL],
                 budgeted: Number((f.budgeted / 1_00_00_000).toFixed(2)),
                 actual: Number((f.actual / 1_00_00_000).toFixed(2)),
                 variance: Number(((f.budgeted - f.actual) / 1_00_00_000).toFixed(2)),
@@ -137,7 +139,7 @@ export default function PortfolioOverviewPage() {
           <ChartPanel title="Output Achievement">
             <GroupedBarChart
               categoryKey="theme"
-              data={outputByTheme.map((t) => ({ theme: t.theme, target: t.target, achieved: t.achieved }))}
+              data={outputByTheme.map((t) => ({ theme: SHORT_THEME_LABEL[t.theme], target: t.target, achieved: t.achieved }))}
               series={[
                 { key: "target", label: "Target", color: SERIES.planned },
                 { key: "achieved", label: "Achieved", color: SERIES.actual },
@@ -148,7 +150,7 @@ export default function PortfolioOverviewPage() {
           <ChartPanel title="Outcome Achievement">
             <GroupedBarChart
               categoryKey="theme"
-              data={outcomeByTheme.map((t) => ({ theme: t.theme, target: t.target, achieved: t.achieved }))}
+              data={outcomeByTheme.map((t) => ({ theme: SHORT_THEME_LABEL[t.theme], target: t.target, achieved: t.achieved }))}
               series={[
                 { key: "target", label: "Target", color: SERIES.planned },
                 { key: "achieved", label: "Achieved", color: SERIES.actual },

@@ -18,7 +18,7 @@ function GuidanceList({ title, items }: { title: string; items: string[] }) {
 
 export function FormGuidancePanel({ guidance, sectionTitle }: { guidance?: FormGuidanceEntry; sectionTitle: string }) {
   return (
-    <aside className="w-full shrink-0 overflow-y-auto border-border bg-muted/20 sm:w-80 sm:border-l">
+    <aside className="max-h-64 w-full shrink-0 overflow-y-auto border-border bg-muted/20 sm:max-h-none sm:w-80 sm:border-l">
       <div className="space-y-5 p-5">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <BookOpen className="size-4 text-primary" />

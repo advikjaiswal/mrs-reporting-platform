@@ -21,11 +21,13 @@ interface GroupedBarChartProps {
 
 export function GroupedBarChart({ data, categoryKey, series, format, height = 260 }: GroupedBarChartProps) {
   const fmt = (v: number) => formatValue(format, v);
+  const longestLabel = Math.max(0, ...data.map((d) => String(d[categoryKey]).length));
+  const dense = data.length > 5 || longestLabel > 10;
 
   return (
     <div>
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%">
+        <BarChart data={data} margin={{ top: 8, right: 8, bottom: dense ? 22 : 0, left: 0 }} barGap={2} barCategoryGap="20%">
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
             dataKey={categoryKey}
@@ -33,8 +35,10 @@ export function GroupedBarChart({ data, categoryKey, series, format, height = 26
             axisLine={false}
             interval={0}
             tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
-            height={48}
+            height={dense ? 56 : 48}
             tickMargin={8}
+            angle={dense ? -35 : 0}
+            textAnchor={dense ? "end" : "middle"}
           />
           <YAxis tickLine={false} axisLine={false} width={36} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} />
           <Tooltip

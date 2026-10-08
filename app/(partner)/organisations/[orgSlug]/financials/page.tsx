@@ -3,6 +3,7 @@ import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SERIES } from "@/lib/chart-colors";
+import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
 import { formatLakh } from "@/lib/format";
 import { getOrgBySlug, orgFinancialSummary } from "@/data/selectors";
 
@@ -21,7 +22,7 @@ export default async function OrgFinancialsPage({ params }: { params: Promise<{ 
         <GroupedBarChart
           categoryKey="category"
           data={lines.map((l) => ({
-            category: l.category.split(" ")[0],
+            category: SHORT_CATEGORY_LABEL[l.category as keyof typeof SHORT_CATEGORY_LABEL],
             budgeted: Number((l.budgeted / 1_00_000).toFixed(1)),
             actual: Number((l.actual / 1_00_000).toFixed(1)),
           }))}

@@ -30,7 +30,7 @@ export function FormSectionNav({
   onSelect: (id: string) => void;
 }) {
   return (
-    <nav className="w-full shrink-0 overflow-y-auto border-border sm:w-64 sm:border-r">
+    <nav className="max-h-48 w-full shrink-0 overflow-y-auto border-border sm:max-h-none sm:w-64 sm:border-r">
       <div className="flex gap-1 overflow-x-auto p-2 sm:flex-col sm:overflow-visible">
         {sections.map((s) => {
           const status = statuses[s.id] ?? "Pending";

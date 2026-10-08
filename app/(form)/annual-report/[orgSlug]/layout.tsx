@@ -27,7 +27,7 @@ export default async function AnnualReportLayout({
             <p className="text-xs text-muted-foreground">{org.name}</p>
           </div>
         </div>
-        <Button variant="ghost" size="sm" render={<Link href={`/organisations/${orgSlug}`} />}>
+        <Button variant="ghost" size="sm" render={<Link href={`/organisations/${orgSlug}`} />} nativeButton={false}>
           <ArrowLeft className="size-4" />
           Exit to Partner Portal
         </Button>
