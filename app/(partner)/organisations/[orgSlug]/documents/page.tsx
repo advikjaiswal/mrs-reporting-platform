@@ -1,5 +1,54 @@
-import { ComingSoon } from "@/components/dashboard/coming-soon";
+import { notFound } from "next/navigation";
+import { FileText } from "lucide-react";
+import { ChartPanel } from "@/components/dashboard/chart-panel";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getOrgBySlug, getDocumentsByOrg } from "@/data/selectors";
 
-export default function PlaceholderPage() {
-  return <ComingSoon title="Documents" />;
+export default async function OrgDocumentsPage({ params }: { params: Promise<{ orgSlug: string }> }) {
+  const { orgSlug } = await params;
+  const org = getOrgBySlug(orgSlug);
+  if (!org) notFound();
+
+  const docs = getDocumentsByOrg(org.id);
+
+  return (
+    <div className="space-y-5 p-6">
+      <ChartPanel title="Documents">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Document Name</TableHead>
+              <TableHead>Section</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Uploaded On</TableHead>
+              <TableHead>Uploaded By</TableHead>
+              <TableHead>Version</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {docs.map((d) => (
+              <TableRow key={d.id}>
+                <TableCell className="flex items-center gap-2 font-medium">
+                  <FileText className="size-3.5 text-muted-foreground" />
+                  {d.name}
+                </TableCell>
+                <TableCell className="text-muted-foreground">{d.section}</TableCell>
+                <TableCell className="text-muted-foreground">{d.documentType}</TableCell>
+                <TableCell className="text-muted-foreground">{d.uploadedOn}</TableCell>
+                <TableCell className="text-muted-foreground">{d.uploadedBy}</TableCell>
+                <TableCell className="text-muted-foreground">{d.version}</TableCell>
+              </TableRow>
+            ))}
+            {docs.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="py-6 text-center text-xs text-muted-foreground">
+                  No documents uploaded yet.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </ChartPanel>
+    </div>
+  );
 }
