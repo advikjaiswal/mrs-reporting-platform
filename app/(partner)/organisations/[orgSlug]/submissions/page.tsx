@@ -1,33 +1,63 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { FileEdit } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { ChartPanel } from "@/components/dashboard/chart-panel";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SubmissionStatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
-import { getOrgBySlug } from "@/data/selectors";
+import { getOrgBySlug, getProgrammesByOrg } from "@/data/selectors";
 
 export default async function OrgSubmissionsPage({ params }: { params: Promise<{ orgSlug: string }> }) {
   const { orgSlug } = await params;
   const org = getOrgBySlug(orgSlug);
   if (!org) notFound();
 
+  const programmes = getProgrammesByOrg(org.id);
+  const priorCompleted = programmes.some((p) => p.status === "Completed");
+
   return (
-    <div className="p-6">
-      <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-          <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
-            <FileEdit className="size-5 text-primary" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-base font-medium text-foreground">Annual Report — {org.reportingYear}</p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              A submission history list is coming in a later build phase. For now, open the live Annual Report form directly.
-            </p>
-          </div>
-          <Button render={<Link href={`/annual-report/${orgSlug}`} />} nativeButton={false} className="mt-2">
-            Open Annual Report form
-          </Button>
-        </CardContent>
-      </Card>
+    <div className="space-y-5 p-6">
+      <ChartPanel title="Submission History">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Reporting Period</TableHead>
+              <TableHead>Form</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell className="font-medium">{org.reportingYear}</TableCell>
+              <TableCell className="text-muted-foreground">Annual Report — v1.0</TableCell>
+              <TableCell>
+                <SubmissionStatusBadge status={org.submissionStatus} />
+              </TableCell>
+              <TableCell className="text-right">
+                <Button variant="outline" size="sm" render={<Link href={`/annual-report/${orgSlug}`} />} nativeButton={false}>
+                  <FileEdit className="size-3.5" />
+                  {org.submissionStatus === "Submitted" ? "View form" : "Continue form"}
+                </Button>
+              </TableCell>
+            </TableRow>
+            {priorCompleted && (
+              <TableRow>
+                <TableCell className="font-medium text-muted-foreground">2024–25</TableCell>
+                <TableCell className="text-muted-foreground">Annual Report — v1.0</TableCell>
+                <TableCell>
+                  <SubmissionStatusBadge status="Submitted" />
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button variant="ghost" size="sm" disabled>
+                    Archived
+                  </Button>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </ChartPanel>
     </div>
   );
 }
