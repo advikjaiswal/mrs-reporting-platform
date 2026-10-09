@@ -1,15 +1,19 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getOrgBySlug, getSdgByOrg } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveGetSdgByOrg } from "@/lib/live-selectors";
 import { SDG_GOALS } from "@/types";
 
-export default async function OrgSdgAlignmentPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function OrgSdgAlignmentPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
 
-  const rows = getSdgByOrg(org.id);
+  const rows = liveGetSdgByOrg(dataset, org.id);
 
   return (
     <div className="space-y-5 p-6">

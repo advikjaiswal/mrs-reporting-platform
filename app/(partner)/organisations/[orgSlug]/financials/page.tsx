@@ -1,38 +1,46 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SERIES } from "@/lib/chart-colors";
 import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
 import { formatLakh } from "@/lib/format";
-import { getOrgBySlug, orgFinancialSummary } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveOrgFinancialSummary } from "@/lib/live-selectors";
 
-export default async function OrgFinancialsPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function OrgFinancialsPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
 
-  const lines = orgFinancialSummary(org.id);
+  const lines = liveOrgFinancialSummary(dataset, org.id);
   const totalBudgeted = lines.reduce((s, l) => s + l.budgeted, 0);
   const totalActual = lines.reduce((s, l) => s + l.actual, 0);
 
   return (
     <div className="space-y-5 p-6">
       <ChartPanel title="Expenditure by Category (₹ Lakh)">
-        <GroupedBarChart
-          categoryKey="category"
-          data={lines.map((l) => ({
-            category: SHORT_CATEGORY_LABEL[l.category as keyof typeof SHORT_CATEGORY_LABEL],
-            budgeted: Number((l.budgeted / 1_00_000).toFixed(1)),
-            actual: Number((l.actual / 1_00_000).toFixed(1)),
-          }))}
-          series={[
-            { key: "budgeted", label: "Budgeted", color: SERIES.planned },
-            { key: "actual", label: "Actual", color: SERIES.actual },
-          ]}
-          format="currency-lakh"
-          height={280}
-        />
+        {lines.length > 0 ? (
+          <GroupedBarChart
+            categoryKey="category"
+            data={lines.map((l) => ({
+              category: SHORT_CATEGORY_LABEL[l.category as keyof typeof SHORT_CATEGORY_LABEL],
+              budgeted: Number((l.budgeted / 1_00_000).toFixed(1)),
+              actual: Number((l.actual / 1_00_000).toFixed(1)),
+            }))}
+            series={[
+              { key: "budgeted", label: "Budgeted", color: SERIES.planned },
+              { key: "actual", label: "Actual", color: SERIES.actual },
+            ]}
+            format="currency-lakh"
+            height={280}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted-foreground">No expenditure recorded yet.</p>
+        )}
       </ChartPanel>
 
       <ChartPanel title="Annual Financial Statement">

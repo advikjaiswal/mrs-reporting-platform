@@ -1,17 +1,21 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { getOrgBySlug, getRisksByOrg, allMechanismsFor } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveGetRisksByOrg, liveAllMechanismsFor } from "@/lib/live-selectors";
 
-export default async function OrgSustainabilityRiskPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function OrgSustainabilityRiskPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
 
-  const mechanisms = allMechanismsFor(org.id);
-  const risks = getRisksByOrg(org.id);
+  const mechanisms = liveAllMechanismsFor(dataset, org.id);
+  const risks = liveGetRisksByOrg(dataset, org.id);
 
   return (
     <div className="space-y-5 p-6">

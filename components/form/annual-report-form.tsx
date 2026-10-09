@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Save, Send } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Save, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormSectionNav } from "./form-section-nav";
 import { FormQuestionPanel } from "./form-question-panel";
 import { FormGuidancePanel } from "./form-guidance-panel";
-import { previewToast } from "@/lib/preview-toast";
+import { submissionStorageKey, parseStoredSubmission, type AllAnswers, type StoredSubmission } from "@/lib/submission-storage";
 import type { FormSection, FormGuidanceEntry, SectionStatus } from "@/types";
 
 type SectionAnswers = Record<string, unknown>;
-type AllAnswers = Record<string, SectionAnswers>;
 
 function isFilled(value: unknown): boolean {
   if (value === undefined || value === null) return false;
@@ -47,15 +48,21 @@ export function AnnualReportForm({
   sections: FormSection[];
   guidance: FormGuidanceEntry[];
 }) {
-  const storageKey = `mrs-annual-report-${orgSlug}`;
+  const storageKey = submissionStorageKey(orgSlug);
+  const router = useRouter();
   const [activeId, setActiveId] = useState(sections[0]?.id ?? "");
   const [answers, setAnswers] = useState<AllAnswers>({});
+  const [submitted, setSubmitted] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
-      if (raw) setAnswers(JSON.parse(raw));
+      if (raw) {
+        const stored = parseStoredSubmission(raw);
+        setAnswers(stored.answers);
+        setSubmitted(stored.submitted);
+      }
     } catch {
       // ignore corrupt/unavailable storage — form just starts blank
     }
@@ -66,11 +73,12 @@ export function AnnualReportForm({
   useEffect(() => {
     if (!loaded) return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(answers));
+      const stored: StoredSubmission = { answers, submitted, submittedAt: submitted ? new Date().toISOString() : undefined };
+      window.localStorage.setItem(storageKey, JSON.stringify(stored));
     } catch {
       // ignore — localStorage may be unavailable (private browsing, etc.)
     }
-  }, [answers, loaded, storageKey]);
+  }, [answers, submitted, loaded, storageKey]);
 
   const statuses = useMemo(() => {
     const result: Record<string, SectionStatus> = {};
@@ -87,18 +95,29 @@ export function AnnualReportForm({
     setAnswers((prev) => ({ ...prev, [activeId]: { ...prev[activeId], [fieldId]: value } }));
   }
 
+  function handleSaveDraft() {
+    toast.success("Draft saved", { description: "Your answers are saved in this browser." });
+  }
+
+  function handleSubmit() {
+    setSubmitted(true);
+    toast.success("Annual Report submitted", { description: "The Partner Portal and Portfolio Overview now reflect this submission.", icon: <CheckCircle2 className="size-4" /> });
+    router.push(`/organisations/${orgSlug}`);
+  }
+
   return (
     <div className="flex h-[calc(100vh-57px)] flex-col">
       <div className="flex items-center justify-between border-b border-border px-6 py-2.5">
         <p className="text-xs text-muted-foreground">
           {completedCount} of {sections.length} sections complete
+          {submitted && <span className="ml-2 text-[#0ca30c]">· Submitted</span>}
         </p>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => previewToast("Save Draft")}>
+          <Button variant="outline" size="sm" onClick={handleSaveDraft}>
             <Save className="size-3.5" />
             Save Draft
           </Button>
-          <Button size="sm" onClick={() => previewToast("Submit")}>
+          <Button size="sm" onClick={handleSubmit}>
             <Send className="size-3.5" />
             Submit
           </Button>

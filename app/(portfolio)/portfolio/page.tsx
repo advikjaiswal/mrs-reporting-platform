@@ -1,4 +1,6 @@
-import { Building2, FolderKanban, IndianRupee, Wallet, Users, Target, TrendingUp, FileBarChart } from "lucide-react";
+"use client";
+
+import { Building2, FolderKanban, IndianRupee, Wallet, Users, Target, TrendingUp, FileBarChart, Radio } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { KpiRow } from "@/components/dashboard/kpi-row";
@@ -15,33 +17,40 @@ import { ICON_ACCENTS, SERIES, STATUS } from "@/lib/chart-colors";
 import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
 import { SHORT_THEME_LABEL } from "@/lib/theme-labels";
 import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
+import { useLiveDataset } from "@/lib/use-live-dataset";
 import {
-  getPortfolioKpis,
-  submissionStatusBreakdown,
-  organisationStatusBreakdown,
-  programmesByThematicArea,
-  programmeCountByState,
-  getPortfolioFinancials,
-  outputAchievementByTheme,
-  outcomeAchievementByTheme,
-  portfolioImpactByLevel,
-  PORTFOLIO_OUTCOME_CATEGORY_BREAKDOWN,
-  PORTFOLIO_TOP_MECHANISMS,
-  PORTFOLIO_SDG_BREAKDOWN,
-  organisationSummaryRows,
-} from "@/data/selectors";
+  livePortfolioKpis,
+  liveSubmissionStatusBreakdown,
+  liveOrganisationStatusBreakdown,
+  liveProgrammesByThematicArea,
+  liveProgrammeCountByState,
+  livePortfolioFinancials,
+  liveOutputAchievementByTheme,
+  liveOutcomeAchievementByTheme,
+  liveImpactByLevel,
+  liveOutcomeCategoryBreakdown,
+  liveTopMechanismsPortfolio,
+  liveSdgBreakdownPortfolio,
+  liveOrganisationSummaryRows,
+} from "@/lib/live-selectors";
 
 export default function PortfolioOverviewPage() {
-  const kpis = getPortfolioKpis();
-  const submission = submissionStatusBreakdown();
-  const orgStatus = organisationStatusBreakdown();
-  const byTheme = programmesByThematicArea();
-  const byState = programmeCountByState();
-  const financials = getPortfolioFinancials();
-  const outputByTheme = outputAchievementByTheme();
-  const outcomeByTheme = outcomeAchievementByTheme();
-  const impactByLevel = portfolioImpactByLevel();
-  const rows = organisationSummaryRows();
+  const { dataset, liveOrgIds } = useLiveDataset();
+  const hasLiveData = liveOrgIds.size > 0;
+
+  const kpis = livePortfolioKpis(dataset);
+  const submission = liveSubmissionStatusBreakdown(dataset);
+  const orgStatus = liveOrganisationStatusBreakdown(dataset);
+  const byTheme = liveProgrammesByThematicArea(dataset);
+  const byState = liveProgrammeCountByState(dataset);
+  const financials = livePortfolioFinancials(dataset);
+  const outputByTheme = liveOutputAchievementByTheme(dataset);
+  const outcomeByTheme = liveOutcomeAchievementByTheme(dataset);
+  const impactByLevel = liveImpactByLevel(dataset);
+  const outcomeCategoryBreakdown = liveOutcomeCategoryBreakdown(dataset, hasLiveData);
+  const topMechanisms = liveTopMechanismsPortfolio(dataset, hasLiveData);
+  const sdgBreakdown = liveSdgBreakdownPortfolio(dataset, hasLiveData);
+  const rows = liveOrganisationSummaryRows(dataset);
 
   return (
     <>
@@ -50,6 +59,12 @@ export default function PortfolioOverviewPage() {
         subtitle="Multi-organisation view across all programmes and thematic areas"
         actions={<DownloadReportButton />}
       />
+      {hasLiveData && (
+        <div className="flex items-center gap-2 border-b border-border bg-[color-mix(in_oklch,var(--chart-3),white_90%)] px-6 py-2 text-xs font-medium text-[#0f6b4a]">
+          <Radio className="size-3.5 animate-pulse" />
+          Reflecting {liveOrgIds.size} live Annual Report submission{liveOrgIds.size !== 1 ? "s" : ""} from this browser
+        </div>
+      )}
       <FilterBar />
 
       <div className="space-y-5 p-6">
@@ -162,7 +177,7 @@ export default function PortfolioOverviewPage() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <ChartPanel title="Outcomes by Category">
-            <RankedBarChart data={PORTFOLIO_OUTCOME_CATEGORY_BREAKDOWN.map((c) => ({ label: c.category, value: c.count }))} />
+            <RankedBarChart data={outcomeCategoryBreakdown.map((c) => ({ label: c.category, value: c.count }))} />
           </ChartPanel>
           <ChartPanel title="Impact (Observed vs Anticipated)">
             <StackedBarChart
@@ -175,10 +190,10 @@ export default function PortfolioOverviewPage() {
             />
           </ChartPanel>
           <ChartPanel title="Top Sustainability Mechanisms">
-            <RankedBarChart data={PORTFOLIO_TOP_MECHANISMS.map((m) => ({ label: m.mechanism, value: m.count }))} />
+            <RankedBarChart data={topMechanisms.map((m) => ({ label: m.mechanism, value: m.count }))} />
           </ChartPanel>
           <ChartPanel title="SDG Alignment (No. of Programmes)">
-            <RankedBarChart data={PORTFOLIO_SDG_BREAKDOWN.map((s) => ({ label: `SDG ${s.sdgNumber}`, value: s.count }))} />
+            <RankedBarChart data={sdgBreakdown.map((s) => ({ label: `SDG ${s.sdgNumber}`, value: s.count }))} />
           </ChartPanel>
         </div>
 

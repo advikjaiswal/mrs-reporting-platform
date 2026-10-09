@@ -1,15 +1,19 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { FileText } from "lucide-react";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getOrgBySlug, getDocumentsByOrg } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveGetDocumentsByOrg } from "@/lib/live-selectors";
 
-export default async function OrgDocumentsPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function OrgDocumentsPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
 
-  const docs = getDocumentsByOrg(org.id);
+  const docs = liveGetDocumentsByOrg(dataset, org.id);
 
   return (
     <div className="space-y-5 p-6">

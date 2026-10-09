@@ -1,19 +1,23 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { formatIndianNumber } from "@/lib/format";
-import { getOrgBySlug, getOutcomesByOrg, getImpactByOrg, getProgrammesByOrg } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveGetOutcomesByOrg, liveGetImpactByOrg, liveGetProgrammesByOrg } from "@/lib/live-selectors";
 
-export default async function OrgOutcomesImpactPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function OrgOutcomesImpactPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
 
-  const outcomes = getOutcomesByOrg(org.id);
-  const impact = getImpactByOrg(org.id);
-  const programmes = getProgrammesByOrg(org.id);
-  const programmeName = (id: string) => programmes.find((p) => p.id === id)?.name ?? "—";
+  const outcomes = liveGetOutcomesByOrg(dataset, org.id);
+  const impact = liveGetImpactByOrg(dataset, org.id);
+  const programmes = liveGetProgrammesByOrg(dataset, org.id);
+  const programmeName = (id: string) => programmes.find((p) => p.id === id)?.name || "—";
 
   return (
     <div className="space-y-5 p-6">
@@ -32,7 +36,7 @@ export default async function OrgOutcomesImpactPage({ params }: { params: Promis
           <TableBody>
             {outcomes.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="text-muted-foreground">{programmeName(o.programmeId)}</TableCell>
+                <TableCell className="text-muted-foreground">{o.programmeId ? programmeName(o.programmeId) : "—"}</TableCell>
                 <TableCell>
                   <Badge variant="secondary">{o.category}</Badge>
                 </TableCell>
@@ -42,6 +46,13 @@ export default async function OrgOutcomesImpactPage({ params }: { params: Promis
                 <TableCell className="max-w-[160px] truncate text-muted-foreground">{o.evidence}</TableCell>
               </TableRow>
             ))}
+            {outcomes.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="py-6 text-center text-xs text-muted-foreground">
+                  No outcomes recorded yet.
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </ChartPanel>
@@ -69,6 +80,13 @@ export default async function OrgOutcomesImpactPage({ params }: { params: Promis
                 <TableCell className="max-w-md">{i.statement}</TableCell>
               </TableRow>
             ))}
+            {impact.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="py-6 text-center text-xs text-muted-foreground">
+                  No impact statements recorded yet.
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </ChartPanel>

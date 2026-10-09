@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { Target, CheckCircle2 } from "lucide-react";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { KpiRow } from "@/components/dashboard/kpi-row";
@@ -7,16 +9,18 @@ import { InlineMeter } from "@/components/charts/inline-meter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ICON_ACCENTS } from "@/lib/chart-colors";
 import { formatIndianNumber, formatPercent } from "@/lib/format";
-import { getOrgBySlug, getOutputsByOrg, getProgrammesByOrg } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveGetOutputsByOrg, liveGetProgrammesByOrg } from "@/lib/live-selectors";
 
-export default async function OrgOutputsPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function OrgOutputsPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
 
-  const outputs = getOutputsByOrg(org.id);
-  const programmes = getProgrammesByOrg(org.id);
-  const programmeName = (id: string) => programmes.find((p) => p.id === id)?.name ?? "—";
+  const outputs = liveGetOutputsByOrg(dataset, org.id);
+  const programmes = liveGetProgrammesByOrg(dataset, org.id);
+  const programmeName = (id: string) => programmes.find((p) => p.id === id)?.name || "—";
 
   return (
     <div className="space-y-5 p-6">
@@ -26,7 +30,7 @@ export default async function OrgOutputsPage({ params }: { params: Promise<{ org
         <KpiStatCard
           icon={Target}
           label="Achievement Rate"
-          value={formatPercent(Math.round((org.outputRollup.achieved / org.outputRollup.totalTargets) * 100))}
+          value={formatPercent(org.outputRollup.totalTargets > 0 ? Math.round((org.outputRollup.achieved / org.outputRollup.totalTargets) * 100) : 0)}
           color={ICON_ACCENTS[5]}
         />
       </KpiRow>
@@ -47,14 +51,14 @@ export default async function OrgOutputsPage({ params }: { params: Promise<{ org
           <TableBody>
             {outputs.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="text-muted-foreground">{programmeName(o.programmeId)}</TableCell>
+                <TableCell className="text-muted-foreground">{o.programmeId ? programmeName(o.programmeId) : "—"}</TableCell>
                 <TableCell className="font-medium">{o.indicator}</TableCell>
                 <TableCell className="text-muted-foreground">{o.stakeholderType}</TableCell>
                 <TableCell className="text-right tabular-nums">{o.beneficiaryCount > 0 ? formatIndianNumber(o.beneficiaryCount) : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatIndianNumber(o.annualTarget)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatIndianNumber(o.annualActual)}</TableCell>
                 <TableCell className="text-right">
-                  <InlineMeter pct={Math.round((o.annualActual / o.annualTarget) * 100)} />
+                  <InlineMeter pct={o.annualTarget > 0 ? Math.round((o.annualActual / o.annualTarget) * 100) : 0} />
                 </TableCell>
               </TableRow>
             ))}

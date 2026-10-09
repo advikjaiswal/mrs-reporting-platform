@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { FolderKanban, Users, IndianRupee, Wallet, Target, TrendingUp, Sparkles, CheckCircle2, Clock } from "lucide-react";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { KpiRow } from "@/components/dashboard/kpi-row";
@@ -14,39 +16,39 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ICON_ACCENTS, SERIES } from "@/lib/chart-colors";
 import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
 import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
+import { useLiveDataset } from "@/lib/use-live-dataset";
 import {
-  getOrgBySlug,
-  getProgrammesByOrg,
-  getOutputsByOrg,
-  outcomesByCategory,
-  getImpactByOrg,
-  wctImpactByLevel,
-  getSdgByOrg,
-  sdgBreakdown,
-  getDocumentsByOrg,
-  WCT_TOP_MECHANISMS,
-  WCT_TOP_RISKS,
-  allMechanismsFor,
-  orgFinancialSummary,
-} from "@/data/selectors";
+  liveGetOrgBySlug,
+  liveGetProgrammesByOrg,
+  liveGetOutputsByOrg,
+  liveOutcomesByCategory,
+  liveGetImpactByOrg,
+  liveImpactByLevel,
+  liveSdgBreakdown,
+  liveGetDocumentsByOrg,
+  liveTopMechanismsForOrg,
+  liveTopRisksForOrg,
+  liveOrgFinancialSummary,
+} from "@/lib/live-selectors";
 import { SDG_GOALS } from "@/types";
 
-export default async function PartnerOverviewPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
+export default function PartnerOverviewPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset, liveOrgIds } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
   if (!org) notFound();
+  const isLive = liveOrgIds.has(org.id);
 
-  const programmes = getProgrammesByOrg(org.id);
-  const outputs = getOutputsByOrg(org.id).slice(0, 4);
-  const outcomeCats = outcomesByCategory(org.id).filter((c) => c.achievedPct > 0);
-  const impact = getImpactByOrg(org.id);
-  const impactLevel = wctImpactByLevel(org.id);
-  const sdgRows = getSdgByOrg(org.id);
-  const sdgCounts = sdgBreakdown(org.id);
-  const docs = getDocumentsByOrg(org.id).slice(0, 4);
-  const mechanisms = org.slug === "wildlife-conservation-trust" ? WCT_TOP_MECHANISMS : allMechanismsFor(org.id).filter((m) => m.checked).map((m) => ({ mechanism: m.mechanism, count: 1 }));
-  const topRisks = org.slug === "wildlife-conservation-trust" ? WCT_TOP_RISKS : [];
-  const financialLines = orgFinancialSummary(org.id);
+  const programmes = liveGetProgrammesByOrg(dataset, org.id);
+  const outputs = liveGetOutputsByOrg(dataset, org.id).slice(0, 4);
+  const outcomeCats = liveOutcomesByCategory(dataset, org.id).filter((c) => c.achievedPct > 0);
+  const impact = liveGetImpactByOrg(dataset, org.id);
+  const impactLevel = liveImpactByLevel(dataset, org.id);
+  const sdgCounts = liveSdgBreakdown(dataset, org.id);
+  const docs = liveGetDocumentsByOrg(dataset, org.id).slice(0, 4);
+  const mechanisms = liveTopMechanismsForOrg(dataset, org.id, orgSlug, isLive);
+  const topRisks = liveTopRisksForOrg(dataset, org.id, orgSlug, isLive);
+  const financialLines = liveOrgFinancialSummary(dataset, org.id);
 
   return (
     <div className="space-y-5 p-6">
@@ -166,10 +168,17 @@ export default async function PartnerOverviewPage({ params }: { params: Promise<
                   <TableCell className="text-right tabular-nums">{formatIndianNumber(o.annualTarget)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatIndianNumber(o.annualActual)}</TableCell>
                   <TableCell className="text-right">
-                    <InlineMeter pct={Math.round((o.annualActual / o.annualTarget) * 100)} />
+                    <InlineMeter pct={o.annualTarget > 0 ? Math.round((o.annualActual / o.annualTarget) * 100) : 0} />
                   </TableCell>
                 </TableRow>
               ))}
+              {outputs.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-6 text-center text-xs text-muted-foreground">
+                    No output indicators recorded yet.
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </ChartPanel>
@@ -205,7 +214,11 @@ export default async function PartnerOverviewPage({ params }: { params: Promise<
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">Top Sustainability Mechanisms (No. of Projects)</p>
-              <RankedBarChart data={mechanisms.map((m) => ({ label: m.mechanism, value: m.count }))} height={160} />
+              {mechanisms.length > 0 ? (
+                <RankedBarChart data={mechanisms.map((m) => ({ label: m.mechanism, value: m.count }))} height={160} />
+              ) : (
+                <p className="py-8 text-center text-xs text-muted-foreground">No mechanisms reported this cycle.</p>
+              )}
             </div>
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">Top Risks Reported (No. of Projects)</p>
@@ -219,15 +232,19 @@ export default async function PartnerOverviewPage({ params }: { params: Promise<
         </ChartPanel>
 
         <ChartPanel title="SDG Alignment" action={{ label: "View Details", href: `/organisations/${orgSlug}/sdg-alignment` }}>
-          <DonutChart
-            centerValue={sdgCounts.length}
-            centerLabel="SDGs"
-            data={sdgCounts.map((s, i) => ({
-              label: `SDG ${s.sdgNumber} (${SDG_GOALS.find((g) => g.number === s.sdgNumber)?.name ?? ""})`,
-              value: s.count,
-              color: SDG_GOALS.find((g) => g.number === s.sdgNumber)?.color ?? ICON_ACCENTS[i % ICON_ACCENTS.length],
-            }))}
-          />
+          {sdgCounts.length > 0 ? (
+            <DonutChart
+              centerValue={sdgCounts.length}
+              centerLabel="SDGs"
+              data={sdgCounts.map((s, i) => ({
+                label: `SDG ${s.sdgNumber} (${SDG_GOALS.find((g) => g.number === s.sdgNumber)?.name ?? ""})`,
+                value: s.count,
+                color: SDG_GOALS.find((g) => g.number === s.sdgNumber)?.color ?? ICON_ACCENTS[i % ICON_ACCENTS.length],
+              }))}
+            />
+          ) : (
+            <p className="py-8 text-center text-xs text-muted-foreground">No SDGs recorded yet.</p>
+          )}
         </ChartPanel>
 
         <ChartPanel title="Recent Documents" action={{ label: "View All", href: `/organisations/${orgSlug}/documents` }}>
