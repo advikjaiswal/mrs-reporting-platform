@@ -9,9 +9,10 @@ import { liveGetOrgBySlug, liveGetDocumentsByOrg } from "@/lib/live-selectors";
 
 export default function OrgDocumentsPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const docs = liveGetDocumentsByOrg(dataset, org.id);
 

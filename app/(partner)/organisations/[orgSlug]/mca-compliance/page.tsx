@@ -22,7 +22,7 @@ function Field({ label, value, mcaMandatory }: { label: string; value: string; m
 
 export default function OrgMcaCompliancePage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
   const [a9, setA9] = useState<Record<string, unknown> | null>(null);
 
@@ -31,7 +31,8 @@ export default function OrgMcaCompliancePage() {
     setA9((stored?.answers.a9 as Record<string, unknown>) ?? null);
   }, [orgSlug]);
 
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const str = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v : fallback);
 

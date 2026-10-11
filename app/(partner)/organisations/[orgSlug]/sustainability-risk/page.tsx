@@ -10,9 +10,10 @@ import { liveGetOrgBySlug, liveGetRisksByOrg, liveAllMechanismsFor } from "@/lib
 
 export default function OrgSustainabilityRiskPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const mechanisms = liveAllMechanismsFor(dataset, org.id);
   const risks = liveGetRisksByOrg(dataset, org.id);

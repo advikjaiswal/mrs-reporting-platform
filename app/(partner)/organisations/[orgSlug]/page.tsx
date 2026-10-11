@@ -34,9 +34,10 @@ import { SDG_GOALS } from "@/types";
 
 export default function PartnerOverviewPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset, liveOrgIds } = useLiveDataset();
+  const { dataset, liveOrgIds, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
   const isLive = liveOrgIds.has(org.id);
 
   const programmes = liveGetProgrammesByOrg(dataset, org.id);
@@ -72,7 +73,7 @@ export default function PartnerOverviewPage() {
           icon={Wallet}
           label="Total Expenditure"
           value={formatCr(org.grant.cumulativeExpenditure)}
-          subStat={`${Math.round((org.grant.cumulativeExpenditure / org.grant.cumulativeReceived) * 100)}% of grant received`}
+          subStat={`${org.grant.cumulativeReceived > 0 ? Math.round((org.grant.cumulativeExpenditure / org.grant.cumulativeReceived) * 100) : 0}% of grant received`}
           color={ICON_ACCENTS[3]}
         />
         <KpiStatCard icon={Target} label="Overall Output Achievement" value={formatPercent(org.achievement.outputPct)} color={ICON_ACCENTS[5]} />
@@ -150,7 +151,7 @@ export default function PartnerOverviewPage() {
           <div className="mb-3 grid grid-cols-3 gap-2 text-center">
             <MiniStat icon={Target} value={org.outputRollup.totalTargets} label="Total Targets" />
             <MiniStat icon={CheckCircle2} value={org.outputRollup.achieved} label="Achieved" />
-            <MiniStat value={`${Math.round((org.outputRollup.achieved / org.outputRollup.totalTargets) * 100)}%`} label="Achievement Rate" />
+            <MiniStat value={`${org.outputRollup.totalTargets > 0 ? Math.round((org.outputRollup.achieved / org.outputRollup.totalTargets) * 100) : 0}%`} label="Achievement Rate" />
           </div>
           <Table>
             <TableHeader>
@@ -187,7 +188,7 @@ export default function PartnerOverviewPage() {
           <div className="mb-3 grid grid-cols-3 gap-2 text-center">
             <MiniStat icon={TrendingUp} value={org.outcomeRollup.totalIndicators} label="Outcome Indicators" />
             <MiniStat icon={CheckCircle2} value={org.outcomeRollup.achieved} label="Achieved" />
-            <MiniStat value={`${Math.round((org.outcomeRollup.achieved / org.outcomeRollup.totalIndicators) * 100)}%`} label="Achievement Rate" />
+            <MiniStat value={`${org.outcomeRollup.totalIndicators > 0 ? Math.round((org.outcomeRollup.achieved / org.outcomeRollup.totalIndicators) * 100) : 0}%`} label="Achievement Rate" />
           </div>
           <RankedBarChart data={outcomeCats.map((c) => ({ label: c.category, value: c.achievedPct }))} format="percent" />
         </ChartPanel>

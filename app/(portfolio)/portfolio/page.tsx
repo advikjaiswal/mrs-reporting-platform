@@ -67,10 +67,10 @@ export default function PortfolioOverviewPage() {
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-6 py-2 text-xs font-medium text-muted-foreground">
-          <span>These numbers are seeded demo data. Fill out an organisation&apos;s Annual Report to see it flow into their Partner Portal and these aggregates live.</span>
-          <Link href="/organisations" className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-primary hover:underline">
+          <span>These numbers are seeded demo data. Fill out an Annual Report to see it flow into a Partner Portal and these aggregates live.</span>
+          <Link href="/annual-report" className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-primary hover:underline">
             <FileEdit className="size-3.5" />
-            Fill out an Annual Report
+            Try the Annual Report form
           </Link>
         </div>
       )}

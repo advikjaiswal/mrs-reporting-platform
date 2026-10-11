@@ -12,9 +12,10 @@ import { liveGetOrgBySlug, liveOrgFinancialSummary } from "@/lib/live-selectors"
 
 export default function OrgFinancialsPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const lines = liveOrgFinancialSummary(dataset, org.id);
   const totalBudgeted = lines.reduce((s, l) => s + l.budgeted, 0);

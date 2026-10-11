@@ -10,9 +10,10 @@ import { liveGetOrgBySlug, liveGetOutcomesByOrg, liveGetImpactByOrg, liveGetProg
 
 export default function OrgOutcomesImpactPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const outcomes = liveGetOutcomesByOrg(dataset, org.id);
   const impact = liveGetImpactByOrg(dataset, org.id);

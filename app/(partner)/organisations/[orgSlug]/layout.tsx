@@ -1,25 +1,38 @@
-import { notFound } from "next/navigation";
+"use client";
+
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { BadgeCheck, History, FileEdit } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
 import { SectionTabs } from "@/components/shell/section-tabs";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getOrgBySlug } from "@/data/selectors";
 import { DownloadReportButton } from "@/components/dashboard/download-report-button";
 import { PreviewActionButton } from "@/components/dashboard/preview-action-button";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug } from "@/lib/live-selectors";
 
-export default async function PartnerLayout({
-  children,
-  params,
-}: {
-  children: React.ReactNode;
-  params: Promise<{ orgSlug: string }>;
-}) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
-  if (!org) notFound();
+export default function PartnerLayout({ children }: { children: React.ReactNode }) {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset, ready } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
+
+  if (ready && !org) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+        <p className="text-sm font-medium text-foreground">No organisation found at this address.</p>
+        <p className="max-w-sm text-xs text-muted-foreground">
+          This Portal only exists after an Annual Report has been submitted for it, and only in the browser that submitted it.
+        </p>
+        <Button render={<Link href="/organisations" />} nativeButton={false}>
+          Back to Organisations
+        </Button>
+      </div>
+    );
+  }
+
+  if (!org) return null;
 
   return (
     <AppShell

@@ -14,9 +14,10 @@ import { liveGetOrgBySlug, liveGetOutputsByOrg, liveGetProgrammesByOrg } from "@
 
 export default function OrgOutputsPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const outputs = liveGetOutputsByOrg(dataset, org.id);
   const programmes = liveGetProgrammesByOrg(dataset, org.id);

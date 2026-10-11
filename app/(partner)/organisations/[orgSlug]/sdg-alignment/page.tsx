@@ -9,9 +9,10 @@ import { SDG_GOALS } from "@/types";
 
 export default function OrgSdgAlignmentPage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
-  const { dataset } = useLiveDataset();
+  const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  if (!org) notFound();
+  if (ready && !org) notFound();
+  if (!org) return null;
 
   const rows = liveGetSdgByOrg(dataset, org.id);
 

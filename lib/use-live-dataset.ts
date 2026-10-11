@@ -13,7 +13,9 @@ import { risks as seedRisks } from "@/data/risks";
 import { documents as seedDocuments } from "@/data/documents";
 import { readStoredSubmission } from "./submission-storage";
 import { hasMeaningfulSubmission, buildSubmissionOverride } from "./submission-transform";
+import { readCustomOrgs, initialsFor } from "./custom-orgs";
 import type { Dataset } from "./dataset-types";
+import type { Organisation } from "@/types";
 
 function seedDataset(): Dataset {
   return {
@@ -66,6 +68,46 @@ function buildLiveDataset(): { dataset: Dataset; liveOrgIds: Set<string> } {
     if (override.risks.length > 0) {
       dataset.risks = [...dataset.risks.filter((r) => r.organisationId !== org.id), ...override.risks];
     }
+  }
+
+  for (const custom of readCustomOrgs()) {
+    const stored = readStoredSubmission(custom.slug);
+    if (!stored || !hasMeaningfulSubmission(stored.answers)) continue;
+
+    const baseOrg: Organisation = {
+      id: custom.id,
+      slug: custom.slug,
+      name: custom.name,
+      logoInitials: initialsFor(custom.name),
+      thematicAreas: custom.thematicAreas.length > 0 ? custom.thematicAreas : ["Other"],
+      states: custom.states,
+      districts: [],
+      orgType: "Partner Organisation",
+      verified: false,
+      orgStatus: "Ongoing",
+      reportingYear: custom.reportingYear,
+      submissionStatus: "Not Started",
+      grant: { cumulativeReceived: 0, cumulativeExpenditure: 0 },
+      beneficiaries: { direct: 0, indirect: 0 },
+      achievement: { outputPct: 0, outcomePct: 0 },
+      outputRollup: { totalTargets: 0, achieved: 0 },
+      outcomeRollup: { totalIndicators: 0, achieved: 0 },
+      impactStatements: { observed: 0, emerging: 0 },
+      programmeIds: [],
+    };
+
+    const override = buildSubmissionOverride(baseOrg, stored.answers);
+    const mergedOrg: Organisation = { ...baseOrg, ...override.org, submissionStatus: stored.submitted ? "Submitted" : "In Progress" };
+
+    dataset.organisations = [...dataset.organisations, mergedOrg];
+    liveOrgIds.add(mergedOrg.id);
+    dataset.outputIndicators = [...dataset.outputIndicators, ...override.outputIndicators];
+    dataset.outcomeIndicators = [...dataset.outcomeIndicators, ...override.outcomeIndicators];
+    dataset.impactStatements = [...dataset.impactStatements, ...override.impactStatements];
+    dataset.financialLines = [...dataset.financialLines, ...override.financialLines];
+    dataset.sdgAlignments = [...dataset.sdgAlignments, ...override.sdgAlignments];
+    dataset.sustainabilityMechanisms = [...dataset.sustainabilityMechanisms, ...override.sustainabilityMechanisms];
+    dataset.risks = [...dataset.risks, ...override.risks];
   }
 
   return { dataset, liveOrgIds };
