@@ -1,17 +1,16 @@
 import Link from "next/link";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, FileEdit } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { SubmissionStatusBadge } from "./status-badge";
 import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
 import type { Organisation } from "@/types";
 
 export function OrgCard({ org }: { org: Organisation }) {
   return (
-    <Link
-      href={`/organisations/${org.slug}`}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30"
-    >
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30">
+      <Link href={`/organisations/${org.slug}`} className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <Avatar className="size-9">
@@ -49,6 +48,18 @@ export function OrgCard({ org }: { org: Organisation }) {
         </div>
       </div>
       <p className="text-[11px] text-muted-foreground">{formatIndianNumber(org.beneficiaries.direct + org.beneficiaries.indirect)} total beneficiaries</p>
-    </Link>
+      </Link>
+
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full"
+        render={<Link href={`/annual-report/${org.slug}`} />}
+        nativeButton={false}
+      >
+        <FileEdit className="size-3.5" />
+        {org.submissionStatus === "Submitted" ? "View Annual Report" : org.submissionStatus === "In Progress" ? "Continue Annual Report" : "Fill Annual Report"}
+      </Button>
+    </div>
   );
 }

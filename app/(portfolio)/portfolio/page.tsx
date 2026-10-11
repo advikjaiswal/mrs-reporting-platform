@@ -1,6 +1,7 @@
 "use client";
 
-import { Building2, FolderKanban, IndianRupee, Wallet, Users, Target, TrendingUp, FileBarChart, Radio } from "lucide-react";
+import Link from "next/link";
+import { Building2, FolderKanban, IndianRupee, Wallet, Users, Target, TrendingUp, FileBarChart, Radio, FileEdit } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { FilterBar } from "@/components/dashboard/filter-bar";
 import { KpiRow } from "@/components/dashboard/kpi-row";
@@ -59,10 +60,18 @@ export default function PortfolioOverviewPage() {
         subtitle="Multi-organisation view across all programmes and thematic areas"
         actions={<DownloadReportButton />}
       />
-      {hasLiveData && (
+      {hasLiveData ? (
         <div className="flex items-center gap-2 border-b border-border bg-[color-mix(in_oklch,var(--chart-3),white_90%)] px-6 py-2 text-xs font-medium text-[#0f6b4a]">
           <Radio className="size-3.5 animate-pulse" />
           Reflecting {liveOrgIds.size} live Annual Report submission{liveOrgIds.size !== 1 ? "s" : ""} from this browser
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-6 py-2 text-xs font-medium text-muted-foreground">
+          <span>These numbers are seeded demo data. Fill out an organisation&apos;s Annual Report to see it flow into their Partner Portal and these aggregates live.</span>
+          <Link href="/organisations" className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-primary hover:underline">
+            <FileEdit className="size-3.5" />
+            Fill out an Annual Report
+          </Link>
         </div>
       )}
       <FilterBar />

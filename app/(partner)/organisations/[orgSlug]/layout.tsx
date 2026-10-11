@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
-import { BadgeCheck, History } from "lucide-react";
+import Link from "next/link";
+import { BadgeCheck, History, FileEdit } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { BreadcrumbTrail } from "@/components/shell/breadcrumb-trail";
 import { SectionTabs } from "@/components/shell/section-tabs";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getOrgBySlug } from "@/data/selectors";
 import { DownloadReportButton } from "@/components/dashboard/download-report-button";
@@ -58,6 +60,14 @@ export default async function PartnerLayout({
               View Previous Years
             </PreviewActionButton>
             <DownloadReportButton />
+            <Button
+              variant={org.submissionStatus === "Submitted" ? "outline" : "default"}
+              render={<Link href={`/annual-report/${orgSlug}`} />}
+              nativeButton={false}
+            >
+              <FileEdit className="size-4" />
+              {org.submissionStatus === "Submitted" ? "View Annual Report" : org.submissionStatus === "In Progress" ? "Continue Annual Report" : "Fill Annual Report"}
+            </Button>
           </div>
         </div>
       </div>
