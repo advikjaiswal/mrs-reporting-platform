@@ -17,7 +17,7 @@ export function FieldRenderer({
   onChange: (value: unknown) => void;
 }) {
   return (
-    <FieldShell label={field.label} helpText={field.helpText} required={field.required} mcaMandatory={field.mcaMandatory}>
+    <FieldShell label={field.label} helpText={field.helpText} required={field.required} mcaMandatory={field.mcaMandatory} stacked={field.type === "repeatable"}>
       {(field.type === "text" || field.type === "number" || field.type === "currency" || field.type === "date") && (
         <SimpleInput type={field.type} id={field.id} value={(value as string) ?? ""} onChange={onChange} />
       )}
