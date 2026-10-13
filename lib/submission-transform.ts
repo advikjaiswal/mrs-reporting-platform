@@ -62,9 +62,9 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
   const a2 = answers.a2 ?? {};
   const a3 = answers.a3 ?? {};
   const a4 = answers.a4 ?? {};
-  const a6 = answers.a6 ?? {};
-  const a8 = answers.a8 ?? {};
-  const a9 = answers.a9 ?? {};
+  const a7 = answers.a7 ?? {}; // Sustainability, Scaling, Convergence & Risk
+  const a13 = answers.a13 ?? {}; // SDG Alignment
+  const a14 = answers.a14 ?? {}; // MCA Compliance
 
   const outputRows = rows(a3.outputs);
   const outputIndicators: OutputIndicator[] = outputRows
@@ -123,7 +123,7 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       actual: num(r.actual),
     }));
 
-  const sdgRows = rows(a8.sdgRows);
+  const sdgRows = rows(a13.sdgRows);
   const sdgAlignments: SdgAlignment[] = sdgRows
     .filter((r) => r.sdgGoal?.trim())
     .map((r, i) => ({
@@ -134,7 +134,7 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       contribution: str(r.contribution),
     }));
 
-  const mechanismRows = rows(a6.sustainabilityMechanisms);
+  const mechanismRows = rows(a7.sustainabilityMechanisms);
   const sustainabilityMechanisms: SustainabilityMechanism[] = mechanismRows
     .filter((r) => r.mechanism?.trim() && r.checked === "true")
     .map((r, i) => ({
@@ -145,7 +145,7 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       description: str(r.description) || undefined,
     }));
 
-  const riskRows = rows(a6.risks);
+  const riskRows = rows(a7.risks);
   const risks: Risk[] = riskRows
     .filter((r) => r.riskFaced?.trim())
     .map((r, i) => ({
@@ -156,13 +156,13 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       mitigation: str(r.mitigation),
       effect: str(r.effect),
       likelihood: (str(r.likelihood) || "Medium") as "Low" | "Medium" | "High",
-      status: "Active",
+      status: (str(r.status) || "Active") as "Resolved" | "Active" | "Emerging",
     }));
 
   const cumulativeReceived = num(a1.cumulativeGrantReceived) || baseOrg.grant.cumulativeReceived;
   const cumulativeExpenditure = num(a1.cumulativeExpenditure) || baseOrg.grant.cumulativeExpenditure;
-  const direct = num(a9.directBeneficiaries) || baseOrg.beneficiaries.direct;
-  const indirect = num(a9.indirectBeneficiaries) || baseOrg.beneficiaries.indirect;
+  const direct = num(a14.directBeneficiaries) || baseOrg.beneficiaries.direct;
+  const indirect = num(a14.indirectBeneficiaries) || baseOrg.beneficiaries.indirect;
 
   const outputPct = outputIndicators.length > 0 ? average(outputIndicators.map((o) => pct(o.annualActual, o.annualTarget))) : baseOrg.achievement.outputPct;
   const outcomePct = outcomeIndicators.length > 0 ? average(outcomeIndicators.map((o) => pct(o.actual, o.target))) : baseOrg.achievement.outcomePct;

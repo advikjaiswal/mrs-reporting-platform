@@ -40,6 +40,7 @@ export interface FormSection {
   description?: string;
   legalBasis?: string;
   core?: boolean;
+  mcaMandatory?: boolean;
   fields: FormField[];
 }
 

@@ -50,7 +50,11 @@ export function FormSectionNav({
                 <span className="block whitespace-nowrap font-medium sm:whitespace-normal">
                   {s.code} — {s.title}
                 </span>
-                {s.core && <span className="text-[11px] text-muted-foreground">Core · MCA mandatory</span>}
+                {(s.core || s.mcaMandatory) && (
+                  <span className="text-[11px] text-muted-foreground">
+                    {[s.core && "Core", s.mcaMandatory && "MCA mandatory"].filter(Boolean).join(" · ")}
+                  </span>
+                )}
               </span>
             </button>
           );

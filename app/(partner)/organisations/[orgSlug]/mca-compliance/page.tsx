@@ -24,11 +24,11 @@ export default function OrgMcaCompliancePage() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const { dataset, ready } = useLiveDataset();
   const org = liveGetOrgBySlug(dataset, orgSlug);
-  const [a9, setA9] = useState<Record<string, unknown> | null>(null);
+  const [a14, setA14] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     const stored = readStoredSubmission(orgSlug);
-    setA9((stored?.answers.a9 as Record<string, unknown>) ?? null);
+    setA14((stored?.answers.a14 as Record<string, unknown>) ?? null);
   }, [orgSlug]);
 
   if (ready && !org) notFound();
@@ -43,18 +43,18 @@ export default function OrgMcaCompliancePage() {
           These fields feed directly into Rainmatter&apos;s CSR-2 and Board CSR reporting (★ marks MCA-mandatory fields).
         </p>
         <div>
-          <Field label="Schedule VII head" value={str(a9?.scheduleViiHead, "Environmental sustainability")} mcaMandatory />
-          <Field label="Mode of implementation" value={str(a9?.modeOfImplementation, "Direct")} mcaMandatory />
-          <Field label="Local-area project (Section 135(5))" value={str(a9?.localAreaStatus, "No")} />
-          <Field label="State(s)" value={str(a9?.states, org.states.join(", "))} mcaMandatory />
-          <Field label="District(s)" value={str(a9?.districts, org.districts.join(", "))} mcaMandatory />
+          <Field label="Schedule VII head" value={str(a14?.scheduleViiHead, "Environmental sustainability")} mcaMandatory />
+          <Field label="Mode of implementation" value={str(a14?.modeOfImplementation, "Direct")} mcaMandatory />
+          <Field label="Local-area project (Section 135(5))" value={str(a14?.localAreaStatus, "No")} />
+          <Field label="State(s)" value={str(a14?.states, org.states.join(", "))} mcaMandatory />
+          <Field label="District(s)" value={str(a14?.districts, org.districts.join(", "))} mcaMandatory />
           <Field label="Direct beneficiaries" value={formatIndianNumber(org.beneficiaries.direct)} mcaMandatory />
           <Field label="Indirect beneficiaries" value={formatIndianNumber(org.beneficiaries.indirect)} />
-          <Field label="CSR expenditure" value={str(a9?.csrExpenditure, "") ? formatCr(Number(a9!.csrExpenditure)) : formatCr(org.grant.cumulativeExpenditure)} mcaMandatory />
-          <Field label="Unspent CSR account transfer" value={str(a9?.unspentCsrTransfer, "Not available")} />
-          <Field label="Schedule VII fund transfer" value={str(a9?.scheduleViiFundTransfer, "Not applicable")} />
+          <Field label="CSR expenditure" value={str(a14?.csrExpenditure, "") ? formatCr(Number(a14!.csrExpenditure)) : formatCr(org.grant.cumulativeExpenditure)} mcaMandatory />
+          <Field label="Unspent CSR account transfer" value={str(a14?.unspentCsrTransfer, "Not available")} />
+          <Field label="Schedule VII fund transfer" value={str(a14?.scheduleViiFundTransfer, "Not applicable")} />
           <Field label="Cumulative project expenditure" value={formatCr(org.grant.cumulativeExpenditure)} />
-          <Field label="Impact assessment status (Rule 8(3))" value={str(a9?.impactAssessmentStatus, org.grant.cumulativeReceived < 1_00_00_000 ? "Not applicable (< ₹1 Cr)" : "No")} />
+          <Field label="Impact assessment status (Rule 8(3))" value={str(a14?.impactAssessmentStatus, org.grant.cumulativeReceived < 1_00_00_000 ? "Not applicable (< ₹1 Cr)" : "No")} />
         </div>
       </ChartPanel>
     </div>
