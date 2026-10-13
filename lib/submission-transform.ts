@@ -7,7 +7,6 @@ import type {
   SdgAlignment,
   SustainabilityMechanism,
   Risk,
-  OutcomeCategory,
   ImpactLevel,
   FinancialCategory,
   SustainabilityMechanismName,
@@ -40,6 +39,37 @@ function average(values: number[]): number {
   return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
+/**
+ * The Annual Report form's expenditure-category and sustainability-mechanism
+ * dropdown options are the exact wording from the approved template, which
+ * differs slightly from the internal chart category/mechanism labels used
+ * elsewhere in this app's (pre-existing) seed data. These maps normalize
+ * form answers onto the internal labels purely so charts keep working —
+ * they do not change anything the grantee sees in the form.
+ */
+const CATEGORY_MAP: Record<string, string> = {
+  "Personnel / Salaries": "Personnel & Salaries",
+  "Overheads (max 5% per grant agreement)": "Overheads",
+};
+function normalizeCategory(v: string): FinancialCategory {
+  return (CATEGORY_MAP[v] ?? v) as FinancialCategory;
+}
+
+const MECHANISM_MAP: Record<string, string> = {
+  "Exit Strategy Timeline": "Exit strategy",
+  "Institutional Ownership Transfer": "Institutional ownership transfer",
+  "Community-owned structures established": "Community-owned structures",
+  "Capacity-Building for Local Stakeholders": "Capacity building",
+  "Alternative revenue or cost-recovery model": "Revenue / cost-recovery model",
+  "Policy change achieved that embeds the change": "Policy change",
+  "Ecological threshold crossed — natural system now self-sustaining": "Ecological self-sustainability",
+  "Long-Term Maintenance Strategies": "Long-term maintenance",
+  "Other mechanism": "Other",
+};
+function normalizeMechanism(v: string): SustainabilityMechanismName {
+  return (MECHANISM_MAP[v] ?? v) as SustainabilityMechanismName;
+}
+
 export interface SubmissionOverride {
   org: Partial<Organisation>;
   outputIndicators: OutputIndicator[];
@@ -58,15 +88,15 @@ export function hasMeaningfulSubmission(answers: AllAnswers | null): boolean {
 }
 
 export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswers): SubmissionOverride {
-  const a1 = answers.a1 ?? {};
-  const a2 = answers.a2 ?? {};
-  const a3 = answers.a3 ?? {};
-  const a4 = answers.a4 ?? {};
-  const a7 = answers.a7 ?? {}; // Sustainability, Scaling, Convergence & Risk
-  const a13 = answers.a13 ?? {}; // SDG Alignment
-  const a14 = answers.a14 ?? {}; // MCA Compliance
+  const a1 = answers.a1 ?? {}; // Grantee Details
+  const a2 = answers.a2 ?? {}; // Annual Financial Statement
+  const a4 = answers.a4 ?? {}; // Output Summary
+  const a5 = answers.a5 ?? {}; // Outcomes Summary
+  const a6 = answers.a6 ?? {}; // Impact Summary
+  const a12 = answers.a12 ?? {}; // Sustainability, Scaling, Convergence & Risk Mitigation Narrative
+  const a14 = answers.a14 ?? {}; // SDG Alignment
 
-  const outputRows = rows(a3.outputs);
+  const outputRows = rows(a4.outputs);
   const outputIndicators: OutputIndicator[] = outputRows
     .filter((r) => r.indicator?.trim())
     .map((r, i) => ({
@@ -75,41 +105,66 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       programmeId: "",
       indicator: str(r.indicator),
       stakeholderType: str(r.stakeholderType),
-      beneficiaryCount: num(r.beneficiaryCount),
+      beneficiaryCount: num(r.stakeholderCount),
       annualTarget: num(r.annualTarget),
       annualActual: num(r.annualActual),
       remarks: str(r.remarks) || undefined,
     }));
 
-  const outcomeRows = rows(a4.outcomes);
+  const outcomeRows = rows(a5.outcomes);
   const outcomeIndicators: OutcomeIndicator[] = outcomeRows
-    .filter((r) => r.outcomeObserved?.trim())
+    .filter((r) => r.outcomesObserved?.trim())
     .map((r, i) => ({
       id: `${baseOrg.id}-live-outcome-${i}`,
       organisationId: baseOrg.id,
       programmeId: "",
-      category: (str(r.category) || "Practices") as OutcomeCategory,
-      outcomeObserved: str(r.outcomeObserved),
+      category: "Practices",
+      outcomeObserved: str(r.outcomesObserved),
       stakeholderType: str(r.stakeholderType),
-      beneficiaryCount: num(r.beneficiaryCount),
-      target: num(r.target),
-      actual: num(r.actual),
+      beneficiaryCount: num(r.stakeholderCount),
+      target: num(r.annualTarget),
+      actual: num(r.annualActual),
       evidence: str(r.evidence) || undefined,
     }));
 
-  const impactRows = rows(a4.impact);
-  const impactStatements: ImpactStatement[] = impactRows
-    .filter((r) => r.statement?.trim())
-    .map((r, i) => ({
-      id: `${baseOrg.id}-live-impact-${i}`,
-      organisationId: baseOrg.id,
-      kind: (str(r.kind) === "Observed" ? "Observed" : "Anticipated") as "Observed" | "Anticipated",
-      level: (str(r.level) || "Community") as ImpactLevel,
-      stakeholderType: str(r.stakeholderType),
-      beneficiaryCount: num(r.beneficiaryCount),
-      statement: str(r.statement),
-      evidence: str(r.evidence) || undefined,
-    }));
+  const impactLevels: { key: string; level: ImpactLevel }[] = [
+    { key: "impactCommunity", level: "Community" },
+    { key: "impactDistrict", level: "District" },
+    { key: "impactState", level: "State/National" },
+    { key: "impactPolicy", level: "Policy" },
+  ];
+  const impactStatements: ImpactStatement[] = [];
+  for (const { key, level } of impactLevels) {
+    rows(a6[key]).forEach((r, i) => {
+      const stakeholderType = str(r.stakeholderType);
+      const beneficiaryCount = num(r.stakeholderCount);
+      const evidence = str(r.evidence) || undefined;
+      if (str(r.impactAnticipated).trim()) {
+        impactStatements.push({
+          id: `${baseOrg.id}-live-impact-${key}-${i}-anticipated`,
+          organisationId: baseOrg.id,
+          kind: "Anticipated",
+          level,
+          stakeholderType,
+          beneficiaryCount,
+          statement: str(r.impactAnticipated),
+          evidence,
+        });
+      }
+      if (str(r.impactObserved).trim()) {
+        impactStatements.push({
+          id: `${baseOrg.id}-live-impact-${key}-${i}-observed`,
+          organisationId: baseOrg.id,
+          kind: "Observed",
+          level,
+          stakeholderType,
+          beneficiaryCount,
+          statement: str(r.impactObserved),
+          evidence,
+        });
+      }
+    });
+  }
 
   const expenditureRows = rows(a2.expenditure);
   const financialLines: FinancialLine[] = expenditureRows
@@ -118,12 +173,12 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       id: `${baseOrg.id}-live-fin-${i}`,
       organisationId: baseOrg.id,
       fyYear: str(a1.grantYear) || baseOrg.reportingYear,
-      category: str(r.category) as FinancialCategory,
+      category: normalizeCategory(str(r.category)),
       budgeted: num(r.budgeted),
       actual: num(r.actual),
     }));
 
-  const sdgRows = rows(a13.sdgRows);
+  const sdgRows = rows(a14.sdgRows);
   const sdgAlignments: SdgAlignment[] = sdgRows
     .filter((r) => r.sdgGoal?.trim())
     .map((r, i) => ({
@@ -134,35 +189,26 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       contribution: str(r.contribution),
     }));
 
-  const mechanismRows = rows(a7.sustainabilityMechanisms);
+  const mechanismRows = rows(a12.sustainabilityMechanisms);
   const sustainabilityMechanisms: SustainabilityMechanism[] = mechanismRows
     .filter((r) => r.mechanism?.trim() && r.checked === "true")
     .map((r, i) => ({
       id: `${baseOrg.id}-live-mech-${i}`,
       organisationId: baseOrg.id,
-      mechanism: str(r.mechanism) as SustainabilityMechanismName,
+      mechanism: normalizeMechanism(str(r.mechanism)),
       checked: true,
       description: str(r.description) || undefined,
     }));
 
-  const riskRows = rows(a7.risks);
-  const risks: Risk[] = riskRows
-    .filter((r) => r.riskFaced?.trim())
-    .map((r, i) => ({
-      id: `${baseOrg.id}-live-risk-${i}`,
-      organisationId: baseOrg.id,
-      riskType: str(r.riskType),
-      riskFaced: str(r.riskFaced),
-      mitigation: str(r.mitigation),
-      effect: str(r.effect),
-      likelihood: (str(r.likelihood) || "Medium") as "Low" | "Medium" | "High",
-      status: (str(r.status) || "Active") as "Resolved" | "Active" | "Emerging",
-    }));
+  // The approved template's risk section (A12) is 6 fixed narrative
+  // questions, not a free-form risk register, so it has no equivalent in
+  // the dashboard's Risk[] chart shape — left unmapped rather than invented.
+  const risks: Risk[] = [];
 
   const cumulativeReceived = num(a1.cumulativeGrantReceived) || baseOrg.grant.cumulativeReceived;
   const cumulativeExpenditure = num(a1.cumulativeExpenditure) || baseOrg.grant.cumulativeExpenditure;
-  const direct = num(a14.directBeneficiaries) || baseOrg.beneficiaries.direct;
-  const indirect = num(a14.indirectBeneficiaries) || baseOrg.beneficiaries.indirect;
+  const direct = num(a4.totalDirectBeneficiaries) || baseOrg.beneficiaries.direct;
+  const indirect = num(a4.totalIndirectBeneficiaries) || baseOrg.beneficiaries.indirect;
 
   const outputPct = outputIndicators.length > 0 ? average(outputIndicators.map((o) => pct(o.annualActual, o.annualTarget))) : baseOrg.achievement.outputPct;
   const outcomePct = outcomeIndicators.length > 0 ? average(outcomeIndicators.map((o) => pct(o.actual, o.target))) : baseOrg.achievement.outcomePct;
