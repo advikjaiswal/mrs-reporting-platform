@@ -17,7 +17,7 @@ export function FormQuestionPanel({
       <div className="mx-auto max-w-3xl px-6 py-6">
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-foreground">
-            {section.code} — {section.title}
+            Section {section.code}: {section.title}
           </h2>
           {section.description && <p className="mt-1 text-sm text-muted-foreground">{section.description}</p>}
           {section.legalBasis && <p className="mt-1 text-xs text-muted-foreground">{section.legalBasis}</p>}

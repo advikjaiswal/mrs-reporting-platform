@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FormSectionNav } from "./form-section-nav";
 import { FormQuestionPanel } from "./form-question-panel";
 import { FormGuidancePanel } from "./form-guidance-panel";
+import { GuidelinesPanel } from "./guidelines-panel";
 import { submissionStorageKey, parseStoredSubmission, type AllAnswers, type StoredSubmission } from "@/lib/submission-storage";
 import type { FormSection, FormGuidanceEntry, SectionStatus } from "@/types";
 
@@ -50,10 +51,12 @@ export function AnnualReportForm({
 }) {
   const storageKey = submissionStorageKey(orgSlug);
   const router = useRouter();
-  const [activeId, setActiveId] = useState(sections[0]?.id ?? "");
+  const [activeId, setActiveId] = useState("guidelines");
   const [answers, setAnswers] = useState<AllAnswers>({});
   const [submitted, setSubmitted] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [guidanceCollapsed, setGuidanceCollapsed] = useState(false);
 
   useEffect(() => {
     try {
@@ -86,7 +89,7 @@ export function AnnualReportForm({
     return result;
   }, [sections, answers]);
 
-  const activeSection = sections.find((s) => s.id === activeId) ?? sections[0];
+  const activeSection = activeId === "guidelines" ? undefined : sections.find((s) => s.id === activeId);
   const activeGuidance = guidance.find((g) => g.sectionId === activeId && !g.fieldId);
 
   const completedCount = Object.values(statuses).filter((s) => s === "Completed").length;
@@ -124,11 +127,25 @@ export function AnnualReportForm({
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <FormSectionNav sections={sections} statuses={statuses} activeId={activeId} onSelect={setActiveId} />
-        {activeSection && (
-          <FormQuestionPanel section={activeSection} answers={answers[activeId] ?? {}} onFieldChange={handleFieldChange} />
+        <FormSectionNav
+          sections={sections}
+          statuses={statuses}
+          activeId={activeId}
+          onSelect={setActiveId}
+          collapsed={navCollapsed}
+          onToggleCollapsed={() => setNavCollapsed((c) => !c)}
+        />
+        {activeId === "guidelines" ? (
+          <GuidelinesPanel />
+        ) : (
+          activeSection && <FormQuestionPanel section={activeSection} answers={answers[activeId] ?? {}} onFieldChange={handleFieldChange} />
         )}
-        <FormGuidancePanel guidance={activeGuidance} sectionTitle={activeSection?.title ?? ""} />
+        <FormGuidancePanel
+          guidance={activeGuidance}
+          sectionTitle={activeId === "guidelines" ? "Guidelines" : activeSection?.title ?? ""}
+          collapsed={guidanceCollapsed}
+          onToggleCollapsed={() => setGuidanceCollapsed((c) => !c)}
+        />
       </div>
     </div>
   );

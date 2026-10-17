@@ -1,11 +1,14 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Plus, Trash2, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownField } from "./select-field";
 import { CheckboxField } from "./checkbox-field";
+import { EvidenceCell } from "./evidence-cell";
 import type { FormFieldColumn } from "@/types";
 
 type RowData = Record<string, string>;
@@ -15,9 +18,10 @@ interface RepeatableRowsFieldProps {
   rows: RowData[];
   onChange: (rows: RowData[]) => void;
   id: string;
+  label: string;
 }
 
-export function RepeatableRowsField({ columns, rows, onChange, id }: RepeatableRowsFieldProps) {
+function RowsTable({ columns, rows, onChange, id }: Omit<RepeatableRowsFieldProps, "label">) {
   function updateCell(rowIndex: number, colId: string, value: string) {
     const next = rows.map((r, i) => (i === rowIndex ? { ...r, [colId]: value } : r));
     onChange(next);
@@ -37,8 +41,9 @@ export function RepeatableRowsField({ columns, rows, onChange, id }: RepeatableR
         <TableHeader>
           <TableRow>
             {columns.map((c) => (
-              <TableHead key={c.id} className="whitespace-nowrap">
-                {c.label}
+              <TableHead key={c.id} className="whitespace-nowrap align-top">
+                <div>{c.label}</div>
+                {c.helpText && <div className="mt-0.5 whitespace-normal text-[11px] font-normal normal-case text-muted-foreground">{c.helpText}</div>}
               </TableHead>
             ))}
             <TableHead className="w-10" />
@@ -49,7 +54,9 @@ export function RepeatableRowsField({ columns, rows, onChange, id }: RepeatableR
             <TableRow key={i}>
               {columns.map((c) => (
                 <TableCell key={c.id} className="min-w-[140px]">
-                  {c.type === "dropdown" && c.options ? (
+                  {c.type === "evidence" ? (
+                    <EvidenceCell id={`${id}-${i}-${c.id}`} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />
+                  ) : c.type === "dropdown" && c.options ? (
                     <DropdownField options={c.options} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />
                   ) : c.type === "checkbox" ? (
                     <CheckboxField id={`${id}-${i}-${c.id}`} checked={row[c.id] === "true"} onChange={(v) => updateCell(i, c.id, String(v))} />
@@ -85,6 +92,32 @@ export function RepeatableRowsField({ columns, rows, onChange, id }: RepeatableR
           Add row
         </Button>
       </div>
+    </div>
+  );
+}
+
+export function RepeatableRowsField({ columns, rows, onChange, id, label }: RepeatableRowsFieldProps) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div>
+      <div className="mb-1.5 flex justify-end">
+        <Button variant="outline" size="sm" onClick={() => setExpanded(true)}>
+          <Maximize2 className="size-3.5" />
+          Expand table
+        </Button>
+      </div>
+      <RowsTable columns={columns} rows={rows} onChange={onChange} id={id} />
+      <Dialog open={expanded} onOpenChange={setExpanded}>
+        <DialogContent className="flex max-h-[90vh] w-full max-w-[96vw] flex-col sm:max-w-[96vw]">
+          <DialogHeader>
+            <DialogTitle>{label}</DialogTitle>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-auto">
+            <RowsTable columns={columns} rows={rows} onChange={onChange} id={`${id}-expanded`} />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

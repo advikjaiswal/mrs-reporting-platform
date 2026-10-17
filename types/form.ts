@@ -4,10 +4,12 @@ export type FormFieldType =
   | "currency"
   | "date"
   | "dropdown"
+  | "multiselect"
   | "radio"
   | "checkbox"
   | "longtext"
   | "file"
+  | "evidence"
   | "repeatable";
 
 export interface FormFieldColumn {
@@ -15,6 +17,7 @@ export interface FormFieldColumn {
   label: string;
   type: Exclude<FormFieldType, "repeatable" | "file">;
   options?: string[];
+  helpText?: string;
 }
 
 export interface FormField {

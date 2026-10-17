@@ -35,6 +35,8 @@ export default function OrgMcaCompliancePage() {
   if (!org) return null;
 
   const str = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v : fallback);
+  const scheduleViiHead = Array.isArray(a1?.scheduleViiHead) && a1.scheduleViiHead.length > 0 ? a1.scheduleViiHead.join("; ") : "Environmental sustainability";
+  const impactAssessed = a1?.iaByInternalTeam === true || a1?.iaByExternalAgency === true;
 
   return (
     <div className="space-y-5 p-6">
@@ -43,14 +45,17 @@ export default function OrgMcaCompliancePage() {
           These fields feed directly into Rainmatter&apos;s CSR-2 and Board CSR reporting.
         </p>
         <div>
-          <Field label="Schedule VII head" value={str(a1?.scheduleViiHead, "Environmental sustainability")} />
+          <Field label="Schedule VII head(s)" value={scheduleViiHead} />
           <Field label="Mode of implementation" value={str(a1?.modeOfImplementation, "Direct")} />
           <Field label="State(s)" value={org.states.join(", ")} />
           <Field label="District(s)" value={org.districts.join(", ")} />
           <Field label="Direct beneficiaries" value={formatIndianNumber(org.beneficiaries.direct)} />
           <Field label="Indirect beneficiaries" value={formatIndianNumber(org.beneficiaries.indirect)} />
           <Field label="Cumulative project expenditure" value={formatCr(org.grant.cumulativeExpenditure)} />
-          <Field label="Impact assessment status (Rule 8(3))" value={str(a1?.impactAssessmentStatus, org.grant.cumulativeReceived < 1_00_00_000 ? "Not applicable (< ₹1 Cr)" : "No")} />
+          <Field
+            label="Impact assessment status (Rule 8(3))"
+            value={impactAssessed ? "Yes" : org.grant.cumulativeReceived < 1_00_00_000 ? "Not applicable (< ₹1 Cr)" : "No"}
+          />
         </div>
       </ChartPanel>
     </div>

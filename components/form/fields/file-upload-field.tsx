@@ -1,17 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { UploadCloud, FileCheck2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { UploadCloud, FileCheck2, X, Link2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 
-export function FileUploadField({ id }: { id: string }) {
+export function FileUploadField({ id, value, onChange }: { id: string; value?: string; onChange?: (v: string) => void }) {
   const [fileName, setFileName] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div>
+    <div className="max-w-sm space-y-2">
       <div
-        className="flex max-w-sm cursor-pointer flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 px-4 py-5 text-center transition-colors hover:bg-muted/50"
+        className="flex cursor-pointer flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 px-4 py-5 text-center transition-colors hover:bg-muted/50"
         onClick={() => inputRef.current?.click()}
       >
         {fileName ? (
@@ -46,7 +46,17 @@ export function FileUploadField({ id }: { id: string }) {
         className="hidden"
         onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
       />
-      <p className="mt-1.5 text-[11px] text-muted-foreground">Preview build — files are not uploaded or stored anywhere.</p>
+      <div className="flex items-center gap-1.5">
+        <Link2 className="size-3.5 shrink-0 text-muted-foreground" />
+        <Input
+          type="url"
+          placeholder="Or paste a hyperlink"
+          className="h-8 text-xs"
+          value={value ?? ""}
+          onChange={(e) => onChange?.(e.target.value)}
+        />
+      </div>
+      <p className="text-[11px] text-muted-foreground">Preview build: files are not uploaded or stored anywhere.</p>
     </div>
   );
 }

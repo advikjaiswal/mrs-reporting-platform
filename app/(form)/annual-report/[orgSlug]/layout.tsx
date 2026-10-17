@@ -48,7 +48,7 @@ export default function AnnualReportLayout({ children }: { children: React.React
             <Leaf className="size-3.5" />
           </div>
           <div className="leading-tight">
-            <p className="text-sm font-semibold text-foreground">{reportingYear ? `Annual Report — ${reportingYear}` : "Annual Report"}</p>
+            <p className="text-sm font-semibold text-foreground">{reportingYear ? `Annual Impact Reporting FY ${reportingYear}` : "Annual Impact Reporting"}</p>
             <p className="text-xs text-muted-foreground">{displayName || "Loading…"}</p>
           </div>
         </div>
