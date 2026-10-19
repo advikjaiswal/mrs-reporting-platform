@@ -46,7 +46,7 @@ export default function AnnualReportStartPage() {
       </header>
 
       <div className="flex flex-1 items-center justify-center px-6 py-10">
-        <form onSubmit={handleStart} className="w-full max-w-md space-y-5 rounded-lg border border-border bg-card p-6 sm:p-8">
+        <form onSubmit={handleStart} className="w-full max-w-lg space-y-5 rounded-lg border border-border bg-card p-6 sm:p-8">
           <div className="space-y-1.5 text-center">
             <h1 className="text-lg font-semibold tracking-tight text-foreground">Start Your Annual Impact Assessment Report</h1>
             <p className="text-sm text-muted-foreground">Tell us who you are, then fill in your organisation&apos;s impact details.</p>

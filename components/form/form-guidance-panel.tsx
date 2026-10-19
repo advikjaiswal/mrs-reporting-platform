@@ -81,6 +81,7 @@ export function FormGuidancePanel({
         <div className="space-y-1.5">
           <p>All information is mandatory where available. If not applicable, write &quot;N/A&quot;; if unavailable, write &quot;Not available&quot;. Do not leave fields blank.</p>
           <p>Highlight all sensitive or confidential information in RED font. This information will otherwise appear in the public CSR Impact Assessment Report.</p>
+          <p>Please reach out to your VIC PoC if you have any unresolved queries or doubts. We will be happy to help you with the same.</p>
         </div>
       </div>
     </aside>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Bold, Italic, Underline, Strikethrough, Highlighter, Palette } from "lucide-react";
+import { Bold, Italic, Underline, Strikethrough, Highlighter, Palette, List, ListOrdered } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +48,13 @@ export function RichTextField({ value, onChange, wordLimit, id }: { value: strin
           <Strikethrough className="size-3.5" />
         </Button>
         <div className="mx-0.5 h-4 w-px bg-border" />
+        <Button type="button" variant="ghost" size="icon-sm" title="Bulleted list" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("insertUnorderedList")}>
+          <List className="size-3.5" />
+        </Button>
+        <Button type="button" variant="ghost" size="icon-sm" title="Numbered list" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("insertOrderedList")}>
+          <ListOrdered className="size-3.5" />
+        </Button>
+        <div className="mx-0.5 h-4 w-px bg-border" />
         <Button
           type="button"
           variant="ghost"
@@ -79,7 +86,7 @@ export function RichTextField({ value, onChange, wordLimit, id }: { value: strin
         contentEditable
         suppressContentEditableWarning
         onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)}
-        className="min-h-28 w-full rounded-b-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_*]:max-w-full"
+        className="min-h-28 w-full rounded-b-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_*]:max-w-full [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
       />
       {wordLimit && (
         <p className={cn("mt-1 text-right text-xs tabular-nums", over ? "text-destructive" : near ? "text-[#9c6b25]" : "text-muted-foreground")}>

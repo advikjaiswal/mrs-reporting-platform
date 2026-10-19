@@ -30,9 +30,17 @@ export function GuidelinesPanel() {
           </p>
         </section>
 
+        <section className="rounded-md border border-primary/30 bg-primary/5 p-4">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-primary">Need Help?</h3>
+          <p className="mt-2 text-sm leading-relaxed text-foreground/90">
+            Please reach out to your VIC PoC if you have any unresolved queries or doubts. We will be happy to help you with the
+            same.
+          </p>
+        </section>
+
         <section>
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Before You Start</h3>
-          <ul className="mt-2 space-y-2.5 text-sm leading-relaxed text-foreground/90">
+          <ul className="mt-2 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-foreground/90">
             <li>
               Keep the grant agreement, approved budget, expenditure statement, Fund Utilisation Certificate (FUC), programme and
               monitoring records, and previous reports ready. Refer to the MRS form for the documents required for each section.

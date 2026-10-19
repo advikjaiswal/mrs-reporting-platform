@@ -8,6 +8,8 @@ import type { FormGuidanceEntry } from "@/types";
  * form-guidance-panel.tsx), so it's no longer duplicated into each section's
  * own entry here.
  */
+const COLLECTIVES_NOTE = "By collectives we are looking at partnership/working with local group, SHGs, implementing partners, etc.";
+
 export const formGuidance: FormGuidanceEntry[] = [
   {
     sectionId: "a1",
@@ -15,6 +17,24 @@ export const formGuidance: FormGuidanceEntry[] = [
       { term: "Tier A", definition: "Grant ≤ ₹1 crore" },
       { term: "Tier B", definition: "Grant > ₹1 crore to ≤ ₹5 crore" },
       { term: "Tier C", definition: "Grant > ₹5 crore" },
+    ],
+  },
+  {
+    sectionId: "a4",
+    whatToInclude: [COLLECTIVES_NOTE],
+  },
+  {
+    sectionId: "a5",
+    whatToInclude: [COLLECTIVES_NOTE],
+  },
+  {
+    sectionId: "a6",
+    whatToInclude: [COLLECTIVES_NOTE],
+  },
+  {
+    sectionId: "a14",
+    definitions: [
+      { term: "Relevant Target", definition: "Refer to https://sdgs.un.org/ and identify the specific SDG target(s) that the intervention is influencing." },
     ],
   },
   {

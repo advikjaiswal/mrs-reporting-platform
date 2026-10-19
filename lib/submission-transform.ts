@@ -200,10 +200,19 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       description: str(r.description) || undefined,
     }));
 
-  // The approved template's risk section (A12) is 6 fixed narrative
-  // questions, not a free-form risk register, so it has no equivalent in
-  // the dashboard's Risk[] chart shape — left unmapped rather than invented.
-  const risks: Risk[] = [];
+  const riskRows = rows(a12.riskMitigation);
+  const risks: Risk[] = riskRows
+    .filter((r) => r.riskFaced?.trim())
+    .map((r, i) => ({
+      id: `${baseOrg.id}-live-risk-${i}`,
+      organisationId: baseOrg.id,
+      riskType: str(r.riskParameter) || "Other",
+      riskFaced: str(r.riskFaced),
+      mitigation: str(r.mitigation),
+      effect: str(r.effect),
+      likelihood: "Medium" as const,
+      status: (str(r.status) || "Active") as "Resolved" | "Active" | "Emerging",
+    }));
 
   const cumulativeReceived = num(a1.cumulativeGrantReceived) || baseOrg.grant.cumulativeReceived;
   const cumulativeExpenditure = num(a1.cumulativeExpenditure) || baseOrg.grant.cumulativeExpenditure;

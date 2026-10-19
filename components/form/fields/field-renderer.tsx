@@ -12,13 +12,21 @@ export function FieldRenderer({
   field,
   value,
   onChange,
+  numberLabel,
 }: {
   field: FormField;
   value: unknown;
   onChange: (value: unknown) => void;
+  numberLabel?: string;
 }) {
   return (
-    <FieldShell label={field.label} helpText={field.helpText} required={field.required} mcaMandatory={field.mcaMandatory} stacked={field.type === "repeatable"}>
+    <FieldShell
+      label={`${numberLabel ?? ""}${field.label}`}
+      helpText={field.helpText}
+      required={field.required}
+      mcaMandatory={field.mcaMandatory}
+      stacked={field.type === "repeatable"}
+    >
       {(field.type === "text" || field.type === "number" || field.type === "currency" || field.type === "date") && (
         <SimpleInput type={field.type} id={field.id} value={(value as string) ?? ""} onChange={onChange} />
       )}
@@ -33,7 +41,7 @@ export function FieldRenderer({
         <FileUploadField id={field.id} value={(value as string) ?? ""} onChange={onChange} />
       )}
       {field.type === "repeatable" && field.columns && (
-        <RepeatableRowsField id={field.id} label={field.label} columns={field.columns} rows={(value as Record<string, string>[]) ?? []} onChange={onChange} />
+        <RepeatableRowsField id={field.id} label={`${numberLabel ?? ""}${field.label}`} columns={field.columns} rows={(value as Record<string, string>[]) ?? []} onChange={onChange} />
       )}
     </FieldShell>
   );

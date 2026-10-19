@@ -3,6 +3,17 @@ import type { FormSection } from "@/types";
 
 type Answers = Record<string, unknown>;
 
+/** a, b, c, ... z, aa, ab, ... — sequential letters for however many visible fields a section has. */
+function letterFor(index: number): string {
+  let n = index;
+  let s = "";
+  do {
+    s = String.fromCharCode(97 + (n % 26)) + s;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return s;
+}
+
 export function FormQuestionPanel({
   section,
   answers,
@@ -12,6 +23,12 @@ export function FormQuestionPanel({
   answers: Answers;
   onFieldChange: (fieldId: string, value: unknown) => void;
 }) {
+  // Letters are assigned only to fields actually visible to this grantee right now, so a
+  // conditional field being hidden never produces a gap like "1r" jumping straight to "1t".
+  const visibleFields = section.fields.filter(
+    (field) => !field.conditionalOn || answers[field.conditionalOn.fieldId] === field.conditionalOn.equals
+  );
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-6">
@@ -23,12 +40,15 @@ export function FormQuestionPanel({
           {section.legalBasis && <p className="mt-1 text-xs text-muted-foreground">{section.legalBasis}</p>}
         </div>
         <div>
-          {section.fields.map((field) => {
-            if (field.conditionalOn && answers[field.conditionalOn.fieldId] !== field.conditionalOn.equals) {
-              return null;
-            }
-            return <FieldRenderer key={field.id} field={field} value={answers[field.id]} onChange={(v) => onFieldChange(field.id, v)} />;
-          })}
+          {visibleFields.map((field, i) => (
+            <FieldRenderer
+              key={field.id}
+              field={field}
+              value={answers[field.id]}
+              onChange={(v) => onFieldChange(field.id, v)}
+              numberLabel={`${section.code}${letterFor(i)}. `}
+            />
+          ))}
         </div>
       </div>
     </div>

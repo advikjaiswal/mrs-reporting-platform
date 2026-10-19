@@ -2,13 +2,24 @@ import type { FormSection } from "@/types";
 
 /**
  * Schema for the digital Annual Impact Reporting form. Built from the
- * approved Annual Report Template, then corrected against the client's
- * "Annual Impact Reporting FY 2025–26: Form and Platform Corrections"
- * document. Every field label is numbered per-section (1a, 1b, 2a, 2b, ...)
- * per that document's instruction — letters reset at the start of each
- * section. Field `id`s are unchanged from the prior revision so the
- * localStorage-backed live dashboard wiring (lib/submission-transform.ts)
- * keeps working without modification.
+ * approved Annual Report Template, corrected against "Annual Impact
+ * Reporting FY 2025–26: Form and Platform Corrections", then corrected
+ * again against "Impact Reporting Form – Developer Review".
+ *
+ * Field labels are plain text here — the "1a. ", "2c. " style numbering is
+ * computed at render time in FormQuestionPanel from each field's position
+ * among the fields actually visible to the current answers, not baked into
+ * the label string. That's deliberate: a hardcoded "1t." after a
+ * conditionally-hidden "1s." used to visibly skip a letter whenever the
+ * condition wasn't met (exactly the "1r jumps to 1t" bug this review
+ * flagged) — computing it from the visible set means the next question
+ * always continues the sequence with no gap.
+ *
+ * Every section ends with a "Remark" field (free text for anything the
+ * grantee couldn't fit elsewhere in that section), per the review.
+ *
+ * Field `id`s are unchanged from the prior revision so the localStorage-
+ * backed live dashboard wiring (lib/submission-transform.ts) keeps working.
  */
 
 const SCHEDULE_VII_HEADS = [
@@ -26,6 +37,28 @@ const SCHEDULE_VII_HEADS = [
   "(xii) Disaster management, including relief, rehabilitation and reconstruction",
 ];
 
+const SDG_GOALS = [
+  "1. No Poverty",
+  "2. Zero Hunger",
+  "3. Good Health and Well-being",
+  "4. Quality Education",
+  "5. Gender Equality",
+  "6. Clean Water and Sanitation",
+  "7. Affordable and Clean Energy",
+  "8. Decent Work and Economic Growth",
+  "9. Industry, Innovation and Infrastructure",
+  "10. Reduced Inequality",
+  "11. Sustainable Cities and Communities",
+  "12. Responsible Consumption and Production",
+  "13. Climate Action",
+  "14. Life Below Water",
+  "15. Life on Land",
+  "16. Peace, Justice and Strong Institutions",
+  "17. Partnerships for the Goals",
+];
+
+const REMARK_HELP = "Describe any issues you faced while completing this section, or add information you could not enter in the fields above.";
+
 export const formSections: FormSection[] = [
   {
     id: "a1",
@@ -34,28 +67,29 @@ export const formSections: FormSection[] = [
     title: "Grantee Details",
     legalBasis: "MCA mandatory: Required for CSR-2 (Rule 12(1B) of the Companies (Accounts) Rules, 2014).",
     fields: [
-      { id: "orgName", label: "1a. Partner Grantee Organisation Name", type: "text" },
-      { id: "orgType", label: "1b. Organisation Type", type: "text", helpText: "For Example: Section 8 Company/ Trust/ Society/ Other" },
-      { id: "fcraRegNumber", label: "1c. FCRA Registration Number (if applicable)", type: "text" },
-      { id: "csrRegNumber", label: "1d. CSR Registration Number", type: "text" },
-      { id: "typeOfFunding", label: "1e. Type of Funding", type: "dropdown", options: ["Project-Based", "Institutional Grant"] },
-      { id: "grantAgreement", label: "1f. Grant Agreement", type: "file", helpText: "Please attach/ hyperlink here" },
-      { id: "grantAgreementRefNumber", label: "1g. Grant Agreement Reference Number (if any)", type: "text" },
-      { id: "grantAgreementStartDate", label: "1h. Grant Agreement Start Date (as per the Grant Agreement)", type: "date" },
-      { id: "grantAgreementEndDate", label: "1i. Grant Agreement End Date (as per the Grant Agreement)", type: "date" },
-      { id: "scheduleViiHead", label: "1j. Schedule VII Head(s)", type: "multiselect", options: SCHEDULE_VII_HEADS },
-      { id: "modeOfImplementation", label: "1k. Mode of Implementation", type: "dropdown", options: ["Direct", "Through implementing partner"] },
-      { id: "grantYear", label: "1l. Grant year for assessment", type: "text", helpText: "e.g., FY April 2025–March 2026 or FY January 2025–March 2026" },
-      { id: "totalFundsReceivedFY", label: "1m. Total Funds Received in FY 2025–26 (₹)", type: "currency" },
-      { id: "amountAllocatedFY", label: "1n. Amount Allocated for FY 2025–26 (as per the Grant Agreement) (₹)", type: "currency" },
-      { id: "cumulativeGrantReceived", label: "1o. Cumulative Grant Received (until FY 2025–26) (₹)", type: "currency" },
-      { id: "totalGrantAmountAgreement", label: "1p. Total Grant Amount as per the Agreement (₹)", type: "currency" },
-      { id: "cumulativeExpenditure", label: "1q. Cumulative Expenditure (all years until FY 2025–26) (₹)", type: "currency" },
-      { id: "projectStatus", label: "1r. Project Status", type: "dropdown", options: ["Ongoing", "Completed this year", "Extended"] },
-      { id: "completionDate", label: "1s. Date of Completion (if completed this year)", type: "date", helpText: "DD/MM/YYYY", conditionalOn: { fieldId: "projectStatus", equals: "Completed this year" } },
-      { id: "iaByInternalTeam", label: "1t. Was this project subject to Impact Assessment this year? (Rule 8(3)): By Internal Team", type: "checkbox" },
-      { id: "iaByExternalAgency", label: "1u. Was this project subject to Impact Assessment this year? (Rule 8(3)): By an External Assessment Agency", type: "checkbox" },
-      { id: "impactAssessmentReport", label: "1v. Impact Assessment Report", type: "file", helpText: "If the project was subject to impact assessment, please attach or hyperlink the report here." },
+      { id: "orgName", label: "Partner Grantee Organisation Name", type: "text" },
+      { id: "orgType", label: "Organisation Type", type: "text", helpText: "For Example: Section 8 Company/ Trust/ Society/ Other" },
+      { id: "fcraRegNumber", label: "FCRA Registration Number (if applicable)", type: "text" },
+      { id: "csrRegNumber", label: "CSR Registration Number", type: "text" },
+      { id: "typeOfFunding", label: "Type of Funding", type: "dropdown", options: ["Project-Based", "Institutional Grant"] },
+      { id: "grantAgreement", label: "Grant Agreement", type: "file", helpText: "Please attach/ hyperlink here" },
+      { id: "grantAgreementRefNumber", label: "Grant Agreement Reference Number (if any)", type: "text" },
+      { id: "grantAgreementStartDate", label: "Grant Agreement Start Date (as per the Grant Agreement)", type: "date" },
+      { id: "grantAgreementEndDate", label: "Grant Agreement End Date (as per the Grant Agreement)", type: "date" },
+      { id: "scheduleViiHead", label: "Schedule VII Head(s)", type: "multiselect", options: SCHEDULE_VII_HEADS },
+      { id: "modeOfImplementation", label: "Mode of Implementation", type: "dropdown", options: ["Direct", "Through implementing partner"] },
+      { id: "grantYear", label: "Grant year for assessment", type: "text", helpText: "e.g., FY April 2025–March 2026 or FY January 2026–March 2026" },
+      { id: "totalFundsReceivedFY", label: "Total Funds Received in FY 2025–26 (₹)", type: "currency" },
+      { id: "amountAllocatedFY", label: "Amount Allocated for FY 2025–26 (as per the Grant Agreement) (₹)", type: "currency" },
+      { id: "cumulativeGrantReceived", label: "Cumulative Grant Received (until FY 2025–26) (₹)", type: "currency" },
+      { id: "totalGrantAmountAgreement", label: "Total Grant Amount as per the Agreement (₹)", type: "currency" },
+      { id: "cumulativeExpenditure", label: "Cumulative Expenditure (all years until FY 2025–26) (₹)", type: "currency" },
+      { id: "projectStatus", label: "Project Status", type: "dropdown", options: ["Ongoing", "Completed this year", "Extended"] },
+      { id: "completionDate", label: "Date of Completion (if completed this year)", type: "date", helpText: "DD/MM/YYYY", conditionalOn: { fieldId: "projectStatus", equals: "Completed this year" } },
+      { id: "iaByInternalTeam", label: "Was this project subject to Impact Assessment this year? (Rule 8(3)): By Internal Team", type: "checkbox" },
+      { id: "iaByExternalAgency", label: "Was this project subject to Impact Assessment this year? (Rule 8(3)): By an External Assessment Agency", type: "checkbox" },
+      { id: "impactAssessmentReport", label: "Impact Assessment Report", type: "file", helpText: "If the project was subject to impact assessment, please attach or hyperlink the report here." },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -66,7 +100,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "receipts",
-        label: "2a. Receipts",
+        label: "Receipts",
         type: "repeatable",
         helpText: "Category || Budget (₹) || Actual (₹) || Difference between Budget and Actual (₹) is calculated automatically.",
         columns: [
@@ -75,11 +109,11 @@ export const formSections: FormSection[] = [
           { id: "actual", label: "Actual (₹)", type: "currency" },
         ],
       },
-      { id: "fundUtilisationCertificate", label: "2b. Fund Utilisation Certificate", type: "file", helpText: "Attach Here/ Hyperlink" },
-      { id: "totalReceipts", label: "2c. TOTAL RECEIPTS", type: "currency", helpText: "Auto-calculated from the receipts above" },
+      { id: "fundUtilisationCertificate", label: "Fund Utilisation Certificate", type: "file", helpText: "Attach Here/ Hyperlink" },
+      { id: "totalReceipts", label: "TOTAL RECEIPTS", type: "currency", helpText: "Auto-calculated from the receipts above" },
       {
         id: "expenditure",
-        label: "2d. Expenditure",
+        label: "Expenditure",
         type: "repeatable",
         helpText: "Grantees may customise this according to their expense items, and add rows where required. Please attach FUC.",
         columns: [
@@ -88,11 +122,11 @@ export const formSections: FormSection[] = [
           { id: "actual", label: "Actual Expense (₹)", type: "currency" },
         ],
       },
-      { id: "totalExpenditure", label: "2e. TOTAL EXPENDITURE", type: "currency", helpText: "Auto-calculated from the expenditure above" },
-      { id: "closingBalance", label: "2f. CLOSING BALANCE / UNSPENT", type: "currency", helpText: "Auto-calculated: total receipts minus total expenditure" },
+      { id: "totalExpenditure", label: "TOTAL EXPENDITURE", type: "currency", helpText: "Auto-calculated from the expenditure above" },
+      { id: "closingBalance", label: "CLOSING BALANCE / UNSPENT", type: "currency", helpText: "Auto-calculated: total receipts minus total expenditure" },
       {
         id: "unspentTreatment",
-        label: "2g. Unspent Funds Treatment",
+        label: "Unspent Funds Treatment",
         type: "repeatable",
         columns: [
           { id: "category", label: "Category", type: "dropdown", options: ["Unspent from ONGOING project/ interventions", "Unspent from COMPLETED project/ interventions"] },
@@ -102,7 +136,7 @@ export const formSections: FormSection[] = [
       },
       {
         id: "otherFunders",
-        label: "2h. Other Funders this Year",
+        label: "Other Funders this Year",
         type: "repeatable",
         helpText: "Required for additionality assessment of impact attribution to Rainmatter Foundation Grant.",
         columns: [
@@ -111,6 +145,7 @@ export const formSections: FormSection[] = [
           { id: "purpose", label: "Purpose", type: "text" },
         ],
       },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -121,7 +156,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "projects",
-        label: "3a. Programmes / Projects / Interventions",
+        label: "Programmes / Projects / Interventions",
         type: "repeatable",
         helpText: "If multiple programmes/projects, add one row per project.",
         columns: [
@@ -138,6 +173,7 @@ export const formSections: FormSection[] = [
           { id: "interventionDetails", label: "Intervention Details (for Institution-based funding)", type: "text", helpText: "Enlist the activities undertaken under the intervention(s)." },
         ],
       },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -148,7 +184,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "outputs",
-        label: "4a. Output Indicators",
+        label: "Output Indicators",
         type: "repeatable",
         helpText: "Grantees are free to add more rows to accommodate multiple projects/interventions and all outputs. Feel free to add disaggregated beneficiary data, if available. % Achievement of the Target is calculated automatically.",
         columns: [
@@ -164,13 +200,14 @@ export const formSections: FormSection[] = [
           { id: "remarks", label: "Remarks, if any", type: "text" },
         ],
       },
-      { id: "totalDirectBeneficiaries", label: "4b. Total Direct Beneficiaries (individuals)", type: "number" },
-      { id: "totalHouseholds", label: "4c. Total Households (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalCollectives", label: "4d. Total Collectives (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalCommunities", label: "4e. Total Communities (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalSchools", label: "4f. Total Schools (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalIndirectBeneficiaries", label: "4g. Total Indirect Beneficiaries (individuals)", type: "number" },
-      { id: "otherStakeholders", label: "4h. Other Stakeholders (if any)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalDirectBeneficiaries", label: "Total Direct Beneficiaries (individuals)", type: "number" },
+      { id: "totalHouseholds", label: "Total Households (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalCollectives", label: "Total Collectives (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalCommunities", label: "Total Communities (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalSchools", label: "Total Schools (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalIndirectBeneficiaries", label: "Total Indirect Beneficiaries (individuals)", type: "number" },
+      { id: "otherStakeholders", label: "Other Stakeholders (if any)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -181,7 +218,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "outcomes",
-        label: "5a. Outcome Indicators",
+        label: "Outcome Indicators",
         type: "repeatable",
         helpText: "Grantees are free to add more rows to accommodate multiple programmes/projects/interventions. % Achievement of the Target is calculated automatically.",
         columns: [
@@ -197,13 +234,14 @@ export const formSections: FormSection[] = [
           { id: "evidence", label: "Evidence", type: "evidence" },
         ],
       },
-      { id: "totalDirectBeneficiaries", label: "5b. Total Direct Beneficiaries (individuals)", type: "number" },
-      { id: "totalHouseholds", label: "5c. Total Households (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalCollectives", label: "5d. Total Collectives (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalCommunities", label: "5e. Total Communities (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalSchools", label: "5f. Total Schools (if applicable)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalIndirectBeneficiaries", label: "5g. Total Indirect Beneficiaries (individuals)", type: "number" },
-      { id: "otherStakeholders", label: "5h. Other Stakeholders (if any)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalDirectBeneficiaries", label: "Total Direct Beneficiaries (individuals)", type: "number" },
+      { id: "totalHouseholds", label: "Total Households (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalCollectives", label: "Total Collectives (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalCommunities", label: "Total Communities (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalSchools", label: "Total Schools (if applicable)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalIndirectBeneficiaries", label: "Total Indirect Beneficiaries (individuals)", type: "number" },
+      { id: "otherStakeholders", label: "Other Stakeholders (if any)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -215,7 +253,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "impactCommunity",
-        label: "6a. Impact: At Community/ City/ Village Level",
+        label: "Impact: At Community/ City/ Village Level",
         type: "repeatable",
         columns: [
           { id: "programme", label: "Programme/ Project/Intervention", type: "text" },
@@ -229,7 +267,7 @@ export const formSections: FormSection[] = [
       },
       {
         id: "impactDistrict",
-        label: "6b. Impact: At District Level (if any)",
+        label: "Impact: At District Level (if any)",
         type: "repeatable",
         columns: [
           { id: "programme", label: "Programme/ Project/Intervention", type: "text" },
@@ -243,7 +281,7 @@ export const formSections: FormSection[] = [
       },
       {
         id: "impactState",
-        label: "6c. Impact: At State/ National Level (if any)",
+        label: "Impact: At State/ National Level (if any)",
         type: "repeatable",
         columns: [
           { id: "programme", label: "Programme/ Project/Intervention", type: "text" },
@@ -257,7 +295,7 @@ export const formSections: FormSection[] = [
       },
       {
         id: "impactPolicy",
-        label: "6d. Impact: At Policy Level (if any)",
+        label: "Impact: At Policy Level (if any)",
         type: "repeatable",
         columns: [
           { id: "programme", label: "Programme/ Project/Intervention", type: "text" },
@@ -269,16 +307,17 @@ export const formSections: FormSection[] = [
           { id: "evidence", label: "Evidence", type: "evidence" },
         ],
       },
-      { id: "totalDirectBeneficiaries", label: "6e. Total Direct Beneficiaries (individuals) (of all projects put together)", type: "number" },
-      { id: "totalHouseholds", label: "6f. Total Households (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalCollectives", label: "6g. Total Collectives (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalCommunities", label: "6h. Total Communities (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalSchools", label: "6i. Total Schools (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "totalIndirectBeneficiaries", label: "6j. Total Indirect Beneficiaries (individuals) (of all projects put together)", type: "number" },
-      { id: "otherStakeholders", label: "6k. Other Stakeholders (if any) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
-      { id: "relevance", label: "6l. RELEVANCE: Were activities relevant to community/ecosystem needs?", type: "longtext", wordLimit: 150, helpText: "MCA dimension: Relevance" },
-      { id: "efficiency", label: "6m. EFFICIENCY: Was investment reasonable given results? Include cost-per-beneficiary if possible.", type: "longtext", wordLimit: 150, helpText: "MCA dimension: Efficiency" },
-      { id: "effectiveness", label: "6n. EFFECTIVENESS: Did activities produce intended outcomes?", type: "longtext", wordLimit: 200, helpText: "MCA dimension: Effectiveness" },
+      { id: "totalDirectBeneficiaries", label: "Total Direct Beneficiaries (individuals) (of all projects put together)", type: "number" },
+      { id: "totalHouseholds", label: "Total Households (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalCollectives", label: "Total Collectives (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalCommunities", label: "Total Communities (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalSchools", label: "Total Schools (if applicable) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "totalIndirectBeneficiaries", label: "Total Indirect Beneficiaries (individuals) (of all projects put together)", type: "number" },
+      { id: "otherStakeholders", label: "Other Stakeholders (if any) (of all projects put together)", type: "text", helpText: "Individually mention the type and count." },
+      { id: "relevance", label: "RELEVANCE: Were activities relevant to community/ecosystem needs?", type: "longtext", wordLimit: 150, helpText: "MCA dimension: Relevance" },
+      { id: "efficiency", label: "EFFICIENCY: Were the investments reasonable enough in comparison to the produced results? Include cost-per-beneficiary if possible.", type: "longtext", wordLimit: 150, helpText: "MCA dimension: Efficiency" },
+      { id: "effectiveness", label: "EFFECTIVENESS: Did activities produce intended outcomes?", type: "longtext", wordLimit: 200, helpText: "MCA dimension: Effectiveness" },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -289,7 +328,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "feedback",
-        label: "7a. Feedback Received",
+        label: "Feedback Received",
         type: "repeatable",
         columns: [
           { id: "project", label: "Project/ Intervention Name", type: "text" },
@@ -298,8 +337,9 @@ export const formSections: FormSection[] = [
           { id: "howInfluenced", label: "How It Influenced Your Work", type: "text" },
         ],
       },
-      { id: "concernsOrTensions", label: "7b. Were there any concerns or tensions among any stakeholders, in the past financial year?", type: "radio", options: ["No", "Yes"] },
-      { id: "concernsDescription", label: "7c. Elaborate on your answer", type: "longtext", wordLimit: 100 },
+      { id: "concernsOrTensions", label: "Were there any concerns or tensions among any stakeholders, in the past financial year?", type: "radio", options: ["No", "Yes"] },
+      { id: "concernsDescription", label: "Elaborate on your above answer", type: "longtext", wordLimit: 100 },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -310,7 +350,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "whatWouldNotHappen",
-        label: "8a. What Would NOT Have Happened Without This Grant",
+        label: "What Would NOT Have Happened Without This Grant",
         type: "repeatable",
         helpText: "One row per distinct claim. Be specific about scale, speed, or quality: avoid generic statements.",
         columns: [
@@ -318,7 +358,8 @@ export const formSections: FormSection[] = [
           { id: "whyFundingCritical", label: "Why Rainmatter Funding Was Critical", type: "text" },
         ],
       },
-      { id: "counterfactualNote", label: "8b. Counterfactual note: Were similar activities funded by government or other donors in this geography? If yes, describe how your work was different or complementary", type: "longtext", wordLimit: 150 },
+      { id: "counterfactualNote", label: "Counterfactual note: Were similar activities funded by government or other donors in this geography? If yes, describe how your work was different or complementary", type: "longtext", wordLimit: 150 },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -329,7 +370,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "challengesEncountered",
-        label: "9a. Challenges Encountered",
+        label: "Challenges Encountered",
         type: "repeatable",
         columns: [
           { id: "challenge", label: "Challenge Encountered", type: "text" },
@@ -339,7 +380,7 @@ export const formSections: FormSection[] = [
       },
       {
         id: "challengesForeseen",
-        label: "9b. Challenges Foreseen",
+        label: "Challenges Foreseen",
         type: "repeatable",
         columns: [
           { id: "challenge", label: "Challenge Foreseen", type: "text" },
@@ -347,6 +388,7 @@ export const formSections: FormSection[] = [
           { id: "action", label: "Action Taken / Planned", type: "text" },
         ],
       },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -358,7 +400,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "deviations",
-        label: "10a. Deviations from Project Plan",
+        label: "Deviations from Project Plan",
         type: "repeatable",
         helpText: "Flag early: Rainmatter is a partner, not an auditor. Leave blank if there were no deviations this year.",
         columns: [
@@ -369,6 +411,7 @@ export const formSections: FormSection[] = [
           { id: "notifiedDate", label: "Date Notified (if Yes)", type: "date" },
         ],
       },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -378,13 +421,19 @@ export const formSections: FormSection[] = [
     title: "Theory of Change Assessment",
     description: "Applicable to the grantees that have ToCs for their project(s).",
     fields: [
-      { id: "theoryOfChangeDescription", label: "11a. Describe your organisation's Theory of Change", type: "longtext", helpText: "You may describe it here, or attach/link an existing document below: either is acceptable." },
-      { id: "theoryOfChangeDocument", label: "11b. Theory of Change Document", type: "file", helpText: "Attach or hyperlink an existing Theory of Change document, if you have one." },
-      { id: "assumptionsTrue", label: "11c. What ASSUMPTIONS in your Theory of Change are proving TRUE this year?", type: "longtext", wordLimit: 150 },
-      { id: "assumptionsChallenged", label: "11d. What ASSUMPTIONS are being CHALLENGED? And have you ADAPTED your approach as a result? If so, how?", type: "longtext" },
+      { id: "theoryOfChangeDescription", label: "Describe your organisation's Theory of Change", type: "longtext", helpText: "You may describe it here, or attach/link an existing document below: either is acceptable." },
+      {
+        id: "theoryOfChangeDocument",
+        label: "Theory of Change Document",
+        type: "file",
+        helpText:
+          "Attach or hyperlink an existing Theory of Change document, if you have one. A file submitted via hyperlink is retained by Rainmatter as an independent copy at the version available when you submit — it will not change later if the source document, link, or sharing permissions change.",
+      },
+      { id: "assumptionsTrue", label: "What ASSUMPTIONS in your Theory of Change are proving TRUE this year?", type: "longtext", wordLimit: 150 },
+      { id: "assumptionsChallenged", label: "What ASSUMPTIONS are being CHALLENGED? And have you ADAPTED your approach as a result? If so, how?", type: "longtext" },
       {
         id: "unintendedOutcomes",
-        label: "11e. Unintended Outcomes (positive and negative)",
+        label: "Unintended Outcomes (positive and negative)",
         type: "repeatable",
         columns: [
           { id: "outcome", label: "Unintended Outcome", type: "text" },
@@ -392,8 +441,9 @@ export const formSections: FormSection[] = [
           { id: "response", label: "How You Responded", type: "text" },
         ],
       },
-      { id: "keyLearning", label: "11f. Most important learning about your Theory of Change this year", type: "longtext", wordLimit: 150 },
-      { id: "doDifferently", label: "11g. What would you do DIFFERENTLY in the remaining grant years based on this year's learnings?", type: "longtext" },
+      { id: "keyLearning", label: "Most important learning about your Theory of Change this year", type: "longtext", wordLimit: 150 },
+      { id: "doDifferently", label: "What would you do DIFFERENTLY in the remaining grant years based on this year's learnings?", type: "longtext" },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -405,7 +455,7 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "sustainabilityMechanisms",
-        label: "12a. Sustainability Mechanisms",
+        label: "Sustainability Mechanisms",
         type: "repeatable",
         helpText: "If the mechanism is not present, please explain why. If multiple projects/interventions, mention for which Projects/Interventions in the Description column.",
         columns: [
@@ -414,27 +464,35 @@ export const formSections: FormSection[] = [
           { id: "description", label: "Description", type: "text" },
         ],
       },
-      { id: "scalingPotential", label: "12b. SCALING: Is there a potential for the project/ intervention to be expanded or replicated in other regions?", type: "radio", options: ["Yes", "No"], helpText: "Please mention which project/ intervention if multiple." },
-      { id: "scalingGeographies", label: "12c. Mention the geographies it can be scaled to", type: "text" },
-      { id: "scalingAudienceSize", label: "12d. Target audience size", type: "text" },
-      { id: "scalingTiming", label: "12e. Planned/ potential time of scaling", type: "text" },
-      { id: "scalingChallenges", label: "12f. Challenges that you foresee in scaling up the project (in implementation, quality of outcome/impact, ownership, systemic hurdles, etc)", type: "longtext" },
-      { id: "scalingDesignChanges", label: "12g. Will there be a need to change or tweak the project design to customise it to another region? If so, what changes would be made?", type: "longtext" },
-      { id: "scalingOpportunities", label: "12h. Looking ahead, what opportunities do you see for deeper collaboration or convergence to scale impact?", type: "longtext" },
-      { id: "convergenceGovtSchemes", label: "12i. CONVERGENCE: Convergence with government schemes/missions", type: "longtext", helpText: "How does the programme ensure coherence with national and/or international priorities through its various interventions? Please answer using the parameters below." },
-      { id: "convergenceNationalGoals", label: "12j. Alignment with national and international goals", type: "longtext" },
-      { id: "sustainabilityRisk", label: "12k. RISK & MITIGATION: What is the biggest risk that could affect the long-term sustainability of your project or its outcomes and impact?", type: "longtext", wordLimit: 100 },
-      { id: "sustainabilityRiskStatus", label: "12l. Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
-      { id: "operationalRisk", label: "12m. What were operational challenges (e.g., staffing, systems, or organisational capacity) in the past year that affected implementation? And how were they mitigated?", type: "longtext", wordLimit: 100 },
-      { id: "operationalRiskStatus", label: "12n. Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
-      { id: "financialRisk", label: "12o. Were there any financial risks, such as limited future funding or revenue generation?", type: "longtext", wordLimit: 100 },
-      { id: "financialRiskStatus", label: "12p. Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
-      { id: "partnershipRisk", label: "12q. Were there any partnership or stakeholder-related risks, such as reduced government, community, or partner engagement?", type: "longtext", wordLimit: 100 },
-      { id: "partnershipRiskStatus", label: "12r. Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
-      { id: "resourceRisk", label: "12s. Were there any resource-related risks, such as shortages of skilled personnel, raw materials, or infrastructure?", type: "longtext", wordLimit: 100 },
-      { id: "resourceRiskStatus", label: "12t. Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
-      { id: "policyRisk", label: "12u. Were there any policy, regulatory, environmental, or market changes that affected the project's success or sustainability?", type: "longtext", wordLimit: 100 },
-      { id: "policyRiskStatus", label: "12v. Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
+      {
+        id: "scalingPotential",
+        label: "SCALING: Is there a potential for the project/ intervention to be expanded or replicated in other regions? Please mention which project/intervention if multiple.",
+        type: "radio",
+        options: ["Yes", "No"],
+      },
+      { id: "scalingProjectDetails", label: "Which project/ intervention (if multiple)", type: "text", helpText: "Name the specific project(s) or intervention(s) this applies to." },
+      { id: "scalingGeographies", label: "Mention the geographies it can be scaled to", type: "text" },
+      { id: "scalingAudienceSize", label: "Target audience size", type: "text" },
+      { id: "scalingTiming", label: "Planned/ potential time of scaling", type: "text" },
+      { id: "scalingChallenges", label: "Challenges that you foresee in scaling up the project (in implementation, quality of outcome/impact, ownership, systemic hurdles, etc)", type: "longtext" },
+      { id: "scalingDesignChanges", label: "Will there be a need to change or tweak the project design to customise it to another region? If so, what changes would be made?", type: "longtext" },
+      { id: "scalingOpportunities", label: "Looking ahead, what opportunities do you see for deeper collaboration or convergence to scale impact?", type: "longtext" },
+      { id: "convergenceGovtSchemes", label: "CONVERGENCE: Convergence with government schemes/missions", type: "longtext", helpText: "How does the programme ensure coherence with national and/or international priorities through its various interventions? Please answer using the parameters below." },
+      { id: "convergenceNationalGoals", label: "Alignment with national and international goals", type: "longtext" },
+      {
+        id: "riskMitigation",
+        label: "RISK & MITIGATION",
+        type: "repeatable",
+        helpText: "Add one row per risk. Cover sustainability, operational, financial, partnership/stakeholder, resource, and policy/regulatory/environmental/market risks as relevant.",
+        columns: [
+          { id: "riskParameter", label: "Risk Parameter", type: "dropdown", options: ["Sustainability", "Operational", "Financial", "Partnership / Stakeholder", "Resource", "Policy, Regulatory, Environmental or Market", "Other"] },
+          { id: "riskFaced", label: "Risk Faced", type: "text" },
+          { id: "mitigation", label: "Mitigation Strategy to be applied/ applied", type: "text" },
+          { id: "effect", label: "How does/did it affect the outcomes/ impact?", type: "text" },
+          { id: "status", label: "Status", type: "dropdown", options: ["Resolved", "Active", "Emerging"] },
+        ],
+      },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -443,10 +501,11 @@ export const formSections: FormSection[] = [
     code: "13",
     title: "Collaboration & Knowledge",
     fields: [
-      { id: "awareOfOtherGrantees", label: "13a. Are you aware of other Rainmatter grantees working in similar areas?", type: "radio", options: ["Yes", "No"] },
-      { id: "inContact", label: "13b. Are you in contact?", type: "radio", options: ["Yes", "No"] },
-      { id: "collaborationNotes", label: "13c. Notes", type: "text", helpText: "Mention if any collaborative work was done or sessions/workshops attended" },
-      { id: "keyLearning", label: "13d. Key learning this past financial year worth sharing with the Rainmatter network", type: "longtext", helpText: "1–2 sentences." },
+      { id: "awareOfOtherGrantees", label: "Are you aware of other Rainmatter grantees working in similar areas?", type: "radio", options: ["Yes", "No"] },
+      { id: "inContact", label: "Are you in contact?", type: "radio", options: ["Yes", "No"] },
+      { id: "collaborationNotes", label: "Notes", type: "text", helpText: "Mention if any collaborative work was done or sessions/workshops attended" },
+      { id: "keyLearning", label: "Key learning this past financial year worth sharing with the Rainmatter network", type: "longtext", wordLimit: 100, helpText: "1–2 sentences." },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
   {
@@ -457,15 +516,16 @@ export const formSections: FormSection[] = [
     fields: [
       {
         id: "sdgRows",
-        label: "14a. SDG Alignment",
+        label: "SDG Alignment",
         type: "repeatable",
         columns: [
-          { id: "sdgGoal", label: "SDG Goal", type: "text" },
+          { id: "sdgGoal", label: "SDG Goal", type: "dropdown", options: SDG_GOALS },
           { id: "relevantTarget", label: "Relevant Target", type: "text" },
           { id: "contribution", label: "How Your Work Contributes", type: "text" },
           { id: "unSdg", label: "UN SDG", type: "text" },
         ],
       },
+      { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
 ];
