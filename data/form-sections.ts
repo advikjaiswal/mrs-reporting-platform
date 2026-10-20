@@ -338,7 +338,7 @@ export const formSections: FormSection[] = [
         ],
       },
       { id: "concernsOrTensions", label: "Were there any concerns or tensions among any stakeholders, in the past financial year?", type: "radio", options: ["No", "Yes"] },
-      { id: "concernsDescription", label: "Elaborate on your above answer", type: "longtext", wordLimit: 100 },
+      { id: "concernsDescription", label: "Elaborate on your above (7b) answer", type: "longtext", wordLimit: 100 },
       { id: "remarks", label: "Remark", type: "longtext", wordLimit: 200, helpText: REMARK_HELP },
     ],
   },
