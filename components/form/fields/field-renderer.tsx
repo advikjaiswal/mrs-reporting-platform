@@ -6,7 +6,12 @@ import { CheckboxField } from "./checkbox-field";
 import { RichTextField } from "./rich-text-field";
 import { FileUploadField } from "./file-upload-field";
 import { RepeatableRowsField } from "./repeatable-rows-field";
+import { SustainabilityProjectsField } from "./sustainability-projects-field";
+import { ScalingRecordsField } from "./scaling-records-field";
+import { ConvergenceRecordsField } from "./convergence-records-field";
+import { RiskProjectsField } from "./risk-projects-field";
 import type { FormField } from "@/types";
+import type { SustainabilityProjectValue, ScalingRecordValue, ConvergenceRecordValue, RiskProjectValue } from "@/lib/section12-config";
 
 export function FieldRenderer({
   field,
@@ -25,7 +30,7 @@ export function FieldRenderer({
       helpText={field.helpText}
       required={field.required}
       mcaMandatory={field.mcaMandatory}
-      stacked={field.type === "repeatable"}
+      stacked={field.type === "repeatable" || field.type === "sustainabilityProjects" || field.type === "scalingRecords" || field.type === "convergenceRecords" || field.type === "riskProjects"}
     >
       {(field.type === "text" || field.type === "number" || field.type === "currency" || field.type === "date") && (
         <SimpleInput type={field.type} id={field.id} value={(value as string) ?? ""} onChange={onChange} />
@@ -43,6 +48,14 @@ export function FieldRenderer({
       {field.type === "repeatable" && field.columns && (
         <RepeatableRowsField id={field.id} label={`${numberLabel ?? ""}${field.label}`} columns={field.columns} rows={(value as Record<string, string>[]) ?? []} onChange={onChange} />
       )}
+      {field.type === "sustainabilityProjects" && (
+        <SustainabilityProjectsField id={field.id} value={(value as SustainabilityProjectValue[]) ?? []} onChange={onChange} />
+      )}
+      {field.type === "scalingRecords" && <ScalingRecordsField id={field.id} value={(value as ScalingRecordValue[]) ?? []} onChange={onChange} />}
+      {field.type === "convergenceRecords" && (
+        <ConvergenceRecordsField id={field.id} value={(value as ConvergenceRecordValue[]) ?? []} onChange={onChange} />
+      )}
+      {field.type === "riskProjects" && <RiskProjectsField id={field.id} value={(value as RiskProjectValue[]) ?? []} onChange={onChange} />}
     </FieldShell>
   );
 }

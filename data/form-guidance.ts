@@ -39,15 +39,11 @@ export const formGuidance: FormGuidanceEntry[] = [
   },
   {
     sectionId: "a12",
-    definitions: [
-      { term: "Exit Strategy Timeline", definition: "Planned project/intervention end date, exit start date, exit completion date, key transition milestones completed, responsible stakeholder after exit, evidence." },
-      { term: "Institutional Ownership Transfer", definition: "Planned end date, exit start date, exit completion date, key transition milestones completed, responsible stakeholder after exit, evidence." },
-      { term: "Community-owned structures established", definition: "Structure(s) established, number of structures, date(s) of establishment, members responsible for the functionality of the structure, roles and responsibilities transferred, functionality status, evidence." },
-      { term: "Capacity-Building for Local Stakeholders", definition: "Stakeholder group trained, number of individuals trained, skill/knowledge they were trained in, capacity assessment conducted, post-training competency level, follow-up support planned, evidence." },
-      { term: "Alternative revenue or cost-recovery model", definition: "Revenue model, primary source of revenue, estimated annual revenue, estimated annual operating cost, expected financial sustainability period, evidence." },
-      { term: "Policy change achieved that embeds the change", definition: "Policy/guideline/resolution name, level of implementation, date adopted, implementing agency, scope of implementation, evidence." },
-      { term: "Ecological threshold crossed: natural system now self-sustaining", definition: "Ecological asset restored, ecological objectives achieved, key ecological indicators demonstrating recovery, threshold criteria achieved (vs. baseline), evidence of ecosystem functioning without continued project intervention, monitoring period after intervention, method of verification." },
-      { term: "Long-Term Maintenance Strategies", definition: "Asset/system maintenance, maintenance agency, maintenance frequency, annual maintenance budget, funding source, monitoring mechanism, evidence." },
+    whatToInclude: [
+      "Sustainability: select all relevant mechanisms and record dates, responsibilities, budgets, indicators and evidence in the dedicated fields that appear once a mechanism is ticked.",
+      "Scaling: create one record per project/intervention, with geography, target audience, timeline, challenges and adaptation needs.",
+      "Convergence: record government schemes/missions and national/international goals separately.",
+      "Risk: each project/intervention gets its own risk table. Select Resolved, Active or Emerging for every risk.",
     ],
   },
 ];

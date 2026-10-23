@@ -10,7 +10,11 @@ export type FormFieldType =
   | "longtext"
   | "file"
   | "evidence"
-  | "repeatable";
+  | "repeatable"
+  | "sustainabilityProjects"
+  | "scalingRecords"
+  | "convergenceRecords"
+  | "riskProjects";
 
 export interface FormFieldColumn {
   id: string;

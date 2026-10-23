@@ -11,6 +11,7 @@ import type {
   FinancialCategory,
   SustainabilityMechanismName,
 } from "@/types";
+import { MECHANISM_DEFS, RISK_CATEGORY_LABELS, type SustainabilityProjectValue, type RiskProjectValue } from "./section12-config";
 
 type SectionAnswers = Record<string, unknown>;
 type AllAnswers = Record<string, SectionAnswers>;
@@ -189,30 +190,40 @@ export function buildSubmissionOverride(baseOrg: Organisation, answers: AllAnswe
       contribution: str(r.contribution),
     }));
 
-  const mechanismRows = rows(a12.sustainabilityMechanisms);
-  const sustainabilityMechanisms: SustainabilityMechanism[] = mechanismRows
-    .filter((r) => r.mechanism?.trim() && r.checked === "true")
-    .map((r, i) => ({
-      id: `${baseOrg.id}-live-mech-${i}`,
-      organisationId: baseOrg.id,
-      mechanism: normalizeMechanism(str(r.mechanism)),
-      checked: true,
-      description: str(r.description) || undefined,
-    }));
+  const sustainabilityProjects = Array.isArray(a12.sustainabilityProjects) ? (a12.sustainabilityProjects as SustainabilityProjectValue[]) : [];
+  const sustainabilityMechanisms: SustainabilityMechanism[] = [];
+  sustainabilityProjects.forEach((project, pi) => {
+    (project.mechanisms ?? []).forEach((entry, mi) => {
+      if (!entry.checked) return;
+      const def = MECHANISM_DEFS[mi];
+      if (!def) return;
+      sustainabilityMechanisms.push({
+        id: `${baseOrg.id}-live-mech-${pi}-${mi}`,
+        organisationId: baseOrg.id,
+        mechanism: normalizeMechanism(def.name),
+        checked: true,
+        description: str(entry.remark) || project.name || undefined,
+      });
+    });
+  });
 
-  const riskRows = rows(a12.riskMitigation);
-  const risks: Risk[] = riskRows
-    .filter((r) => r.riskFaced?.trim())
-    .map((r, i) => ({
-      id: `${baseOrg.id}-live-risk-${i}`,
-      organisationId: baseOrg.id,
-      riskType: str(r.riskParameter) || "Other",
-      riskFaced: str(r.riskFaced),
-      mitigation: str(r.mitigation),
-      effect: str(r.effect),
-      likelihood: "Medium" as const,
-      status: (str(r.status) || "Active") as "Resolved" | "Active" | "Emerging",
-    }));
+  const riskProjects = Array.isArray(a12.riskProjects) ? (a12.riskProjects as RiskProjectValue[]) : [];
+  const risks: Risk[] = [];
+  riskProjects.forEach((project, pi) => {
+    (project.rows ?? []).forEach((row, ri) => {
+      if (!row.faced?.trim()) return;
+      risks.push({
+        id: `${baseOrg.id}-live-risk-${pi}-${ri}`,
+        organisationId: baseOrg.id,
+        riskType: RISK_CATEGORY_LABELS[ri] ?? "Other",
+        riskFaced: row.faced,
+        mitigation: row.mitigation,
+        effect: row.effect,
+        likelihood: "Medium" as const,
+        status: (row.status || "Active") as "Resolved" | "Active" | "Emerging",
+      });
+    });
+  });
 
   const cumulativeReceived = num(a1.cumulativeGrantReceived) || baseOrg.grant.cumulativeReceived;
   const cumulativeExpenditure = num(a1.cumulativeExpenditure) || baseOrg.grant.cumulativeExpenditure;
