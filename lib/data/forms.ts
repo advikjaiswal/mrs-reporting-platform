@@ -1,0 +1,87 @@
+import { prisma } from "@/lib/db/client";
+import type { FormSection, FormGuidanceEntry, FormFieldType, FormFieldColumn } from "@/types/form";
+
+/**
+ * FormSectionDef stores a numeric `code` ("1".."16"); Submission.answers is
+ * keyed by the legacy "a1".."a16" section id (inherited from
+ * data/form-sections.ts, which the live dashboard transform also reads).
+ * Every section in this schema follows "a" + code, so this one-line
+ * derivation is the single place that convention is encoded — never
+ * re-derive it inline elsewhere.
+ */
+export function sectionKeyFromCode(code: string): string {
+  return `a${code}`;
+}
+
+export async function getActiveSchemaVersion() {
+  return prisma.formSchemaVersion.findFirst({
+    where: { status: "PUBLISHED" },
+    orderBy: { publishedAt: "desc" },
+    include: { sections: { include: { questions: { orderBy: { order: "asc" } } }, orderBy: { order: "asc" } } },
+  });
+}
+
+export async function getSchemaVersionById(id: string) {
+  return prisma.formSchemaVersion.findUnique({
+    where: { id },
+    include: { sections: { include: { questions: { orderBy: { order: "asc" } } }, orderBy: { order: "asc" } } },
+  });
+}
+
+function isEmpty(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") return value.trim().length === 0;
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+
+/** Of a schema version's mcaMandatory fields, how many are filled in this submission's answers? */
+export function mcaCompletion(
+  schema: { sections: { code: string; questions: { fieldKey: string; mcaMandatory: boolean }[] }[] },
+  answers: Record<string, Record<string, unknown>>
+): { total: number; filled: number; pct: number } {
+  const mandatory = schema.sections.flatMap((s) => s.questions.filter((q) => q.mcaMandatory).map((q) => ({ sectionKey: sectionKeyFromCode(s.code), fieldKey: q.fieldKey })));
+  if (mandatory.length === 0) return { total: 0, filled: 0, pct: 100 };
+  const filled = mandatory.filter((f) => !isEmpty(answers[f.sectionKey]?.[f.fieldKey])).length;
+  return { total: mandatory.length, filled, pct: Math.round((filled / mandatory.length) * 100) };
+}
+
+type SchemaVersionWithContent = NonNullable<Awaited<ReturnType<typeof getActiveSchemaVersion>>>;
+
+/** DB-backed schema version -> the exact FormSection[]/FormGuidanceEntry[] shape the existing form UI components already consume. */
+export function toFormSections(schema: SchemaVersionWithContent): FormSection[] {
+  return schema.sections.map((s) => ({
+    id: sectionKeyFromCode(s.code),
+    order: s.order,
+    code: s.code,
+    title: s.title,
+    description: s.description ?? undefined,
+    legalBasis: s.legalBasis ?? undefined,
+    core: s.core,
+    mcaMandatory: s.mcaMandatory,
+    fields: s.questions.map((q) => ({
+      id: q.fieldKey,
+      label: q.label,
+      helpText: q.helpText ?? undefined,
+      required: q.required,
+      mcaMandatory: q.mcaMandatory,
+      type: q.type as FormFieldType,
+      options: (q.options as string[] | null) ?? undefined,
+      wordLimit: q.wordLimit ?? undefined,
+      columns: (q.columns as unknown as FormFieldColumn[] | null) ?? undefined,
+      conditionalOn: (q.conditionalOn as { fieldId: string; equals: string } | null) ?? undefined,
+    })),
+  }));
+}
+
+export function toFormGuidance(schema: SchemaVersionWithContent): FormGuidanceEntry[] {
+  return schema.sections
+    .filter((s) => s.whatToInclude.length > 0 || s.whatNotToInclude.length > 0 || s.requiredEvidence.length > 0 || s.definitions)
+    .map((s) => ({
+      sectionId: sectionKeyFromCode(s.code),
+      whatToInclude: s.whatToInclude.length > 0 ? s.whatToInclude : undefined,
+      whatNotToInclude: s.whatNotToInclude.length > 0 ? s.whatNotToInclude : undefined,
+      requiredEvidence: s.requiredEvidence.length > 0 ? s.requiredEvidence : undefined,
+      definitions: (s.definitions as { term: string; definition: string }[] | null) ?? undefined,
+    }));
+}

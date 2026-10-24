@@ -1,0 +1,84 @@
+import { prisma } from "@/lib/db/client";
+import { orgScopeWhere, type AppUser } from "@/lib/authz/scope";
+import { getScopedOrgSummaries, CURRENT_FY_LABEL } from "./organisations";
+import { getActiveSchemaVersion, mcaCompletion } from "./forms";
+
+function average(values: number[]): number {
+  if (values.length === 0) return 0;
+  return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+}
+
+/** PRD §11.2 — Portfolio KPI cards, computed from real submitted data within this user's RBAC scope. */
+export async function getPortfolioKpis(user: AppUser) {
+  const summaries = await getScopedOrgSummaries(user);
+  const orgs = summaries.map((s) => s.org);
+
+  const totalGrantReceived = orgs.reduce((s, o) => s + o.grant.cumulativeReceived, 0);
+  const totalExpenditure = orgs.reduce((s, o) => s + o.grant.cumulativeExpenditure, 0);
+  const totalDirect = orgs.reduce((s, o) => s + o.beneficiaries.direct, 0);
+  const totalIndirect = orgs.reduce((s, o) => s + o.beneficiaries.indirect, 0);
+  const totalObserved = orgs.reduce((s, o) => s + o.impactStatements.observed, 0);
+  const totalEmerging = orgs.reduce((s, o) => s + o.impactStatements.emerging, 0);
+  const submitted = orgs.filter((o) => o.submissionStatus === "Submitted").length;
+  const inProgress = orgs.filter((o) => o.submissionStatus === "In Progress").length;
+  const notStarted = orgs.filter((o) => o.submissionStatus === "Not Started").length;
+
+  const programmeCount = await prisma.programme.count({ where: { organisation: orgScopeWhere(user) } });
+  const ongoingProgrammes = await prisma.programme.count({ where: { organisation: orgScopeWhere(user), status: { in: ["ONGOING", "EXTENDED"] } } });
+  const completedProgrammes = await prisma.programme.count({ where: { organisation: orgScopeWhere(user), status: "COMPLETED" } });
+
+  return {
+    totalOrganisations: orgs.length,
+    totalProgrammes: programmeCount,
+    ongoingProgrammes,
+    completedProgrammes,
+    totalGrantReceived,
+    totalExpenditure,
+    expenditurePctOfGrant: totalGrantReceived > 0 ? Math.round((totalExpenditure / totalGrantReceived) * 100) : 0,
+    totalBeneficiaries: totalDirect + totalIndirect,
+    directBeneficiaries: totalDirect,
+    indirectBeneficiaries: totalIndirect,
+    overallOutputAchievement: average(orgs.map((o) => o.achievement.outputPct)),
+    overallOutcomeAchievement: average(orgs.map((o) => o.achievement.outcomePct)),
+    totalImpactStatements: totalObserved + totalEmerging,
+    observedImpactStatements: totalObserved,
+    emergingImpactStatements: totalEmerging,
+    submissionStatus: { submitted, inProgress, notStarted, total: orgs.length },
+  };
+}
+
+/** PRD §11.9 — Compliance Dashboard: submission status + MCA-mandatory field completion across the user's scope. */
+export async function getComplianceSummary(user: AppUser) {
+  const orgs = await prisma.organisation.findMany({ where: orgScopeWhere(user), select: { id: true, name: true, slug: true } });
+  const orgIds = orgs.map((o) => o.id);
+
+  const submissions = await prisma.submission.findMany({
+    where: { organisationId: { in: orgIds }, reportingPeriod: { label: CURRENT_FY_LABEL } },
+    include: { organisation: { select: { name: true, slug: true } } },
+  });
+
+  const activeSchema = await getActiveSchemaVersion();
+  const submittedBySlug = new Map(submissions.map((s) => [s.organisation.slug, s]));
+
+  const rows = orgs.map((org) => {
+    const submission = submittedBySlug.get(org.slug);
+    const completion =
+      submission && activeSchema ? mcaCompletion(activeSchema, submission.answers as Record<string, Record<string, unknown>>) : { total: 0, filled: 0, pct: 0 };
+    return {
+      orgName: org.name,
+      orgSlug: org.slug,
+      status: submission?.status ?? ("NOT_STARTED" as const),
+      submittedAt: submission?.submittedAt ?? null,
+      mcaCompletionPct: completion.pct,
+    };
+  });
+
+  return {
+    totalOrgs: orgs.length,
+    submitted: submissions.filter((s) => s.status === "SUBMITTED" || s.status === "LOCKED").length,
+    pending: orgs.length - submissions.length,
+    returned: submissions.filter((s) => s.status === "RETURNED").length,
+    draft: submissions.filter((s) => s.status === "DRAFT").length,
+    rows,
+  };
+}

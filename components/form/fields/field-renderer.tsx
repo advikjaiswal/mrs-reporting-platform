@@ -18,11 +18,13 @@ export function FieldRenderer({
   value,
   onChange,
   numberLabel,
+  onFileUpload,
 }: {
   field: FormField;
   value: unknown;
   onChange: (value: unknown) => void;
   numberLabel?: string;
+  onFileUpload?: (file: File) => Promise<string>;
 }) {
   return (
     <FieldShell
@@ -43,7 +45,7 @@ export function FieldRenderer({
       {field.type === "checkbox" && <CheckboxField id={field.id} checked={value === true} onChange={onChange} />}
       {field.type === "longtext" && <RichTextField id={field.id} value={(value as string) ?? ""} onChange={onChange} wordLimit={field.wordLimit} />}
       {field.type === "file" && (
-        <FileUploadField id={field.id} value={(value as string) ?? ""} onChange={onChange} />
+        <FileUploadField id={field.id} value={(value as string) ?? ""} onChange={onChange} onUpload={onFileUpload} />
       )}
       {field.type === "repeatable" && field.columns && (
         <RepeatableRowsField id={field.id} label={`${numberLabel ?? ""}${field.label}`} columns={field.columns} rows={(value as Record<string, string>[]) ?? []} onChange={onChange} />

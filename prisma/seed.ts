@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import ws from "ws";
 
 import { formSections } from "../data/form-sections";
+import { programmes as mockProgrammes } from "../data/programmes";
 import { formGuidance } from "../data/form-guidance";
 import { MECHANISM_DEFS, RISK_PROMPTS } from "../lib/section12-config";
 import type { FormField } from "../types/form";
@@ -176,6 +177,18 @@ async function main() {
   }
   const wct = orgRecords[0];
 
+  // --- Programmes (PRD §16 data model — Organisation -> Programme/Project) ---
+  const STATUS_MAP: Record<string, "ONGOING" | "COMPLETED" | "EXTENDED"> = { Ongoing: "ONGOING", Completed: "COMPLETED", Extended: "EXTENDED" };
+  await prisma.programme.deleteMany({});
+  for (const p of mockProgrammes) {
+    const orgIndex = parseInt(p.organisationId.replace("org-", ""), 10) - 1;
+    const org = orgRecords[orgIndex];
+    if (!org) continue;
+    await prisma.programme.create({
+      data: { organisationId: org.id, name: p.name, thematicArea: THEMATIC_MAP[p.thematicArea], status: STATUS_MAP[p.status] },
+    });
+  }
+
   // --- VIC Admins (PRD §4.2 example allocation) ---
   await prisma.user.upsert({
     where: { email: "nasrulla@vic.org" },
@@ -237,7 +250,8 @@ async function main() {
   // --- Form schema: v1.0 (ported as-is), then v1.1 (adds the 2 missing sections, published) ---
   // Demonstrates real version control (PRD §6.2): a submission against 1.0
   // keeps rendering against 1.0 even after 1.1 is published.
-  await prisma.formSchemaVersion.deleteMany({}); // idempotent reseed
+  await prisma.submission.deleteMany({}); // submissions reference schema versions — clear first for a clean idempotent reseed
+  await prisma.formSchemaVersion.deleteMany({});
   const v1 = await prisma.formSchemaVersion.create({ data: { version: "1.0", status: "ARCHIVED", publishedAt: new Date("2025-09-01"), authoredById: superAdmin.id } });
   for (const section of formSections) {
     const guidance = formGuidance.find((g) => g.sectionId === section.id);

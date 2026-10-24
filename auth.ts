@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db/client";
+import { logAudit } from "@/lib/audit";
 import { authConfig } from "@/auth.config";
 
 // Full config — Node runtime only (API route handler, Server Components,
@@ -28,6 +29,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) return null;
+
+        await logAudit({ actorId: user.id, action: "LOGIN", entityType: "User", entityId: user.id });
 
         return {
           id: user.id,

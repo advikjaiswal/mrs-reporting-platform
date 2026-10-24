@@ -18,10 +18,12 @@ export function FormQuestionPanel({
   section,
   answers,
   onFieldChange,
+  onFileUpload,
 }: {
   section: FormSection;
   answers: Answers;
   onFieldChange: (fieldId: string, value: unknown) => void;
+  onFileUpload?: (fieldId: string, file: File) => Promise<string>;
 }) {
   // Letters are assigned only to fields actually visible to this grantee right now, so a
   // conditional field being hidden never produces a gap like "1r" jumping straight to "1t".
@@ -47,6 +49,7 @@ export function FormQuestionPanel({
               value={answers[field.id]}
               onChange={(v) => onFieldChange(field.id, v)}
               numberLabel={`${section.code}${letterFor(i)}. `}
+              onFileUpload={onFileUpload ? (file) => onFileUpload(field.id, file) : undefined}
             />
           ))}
         </div>
