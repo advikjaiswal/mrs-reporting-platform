@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, Building2, ClipboardList, Bell, Users, FileCog, ShieldCheck, FileCheck2, FileEdit } from "lucide-react";
+import { LayoutDashboard, Building2, ClipboardList, Bell, Users, FileCog, ShieldCheck, FileCheck2, FileEdit, FileStack } from "lucide-react";
 import type { Role } from "@prisma/client";
 
 export interface NavItem {
@@ -15,6 +15,7 @@ export function navForRole(role: Role, orgSlug?: string): { main: NavItem[]; adm
       main: [
         { label: "Overview", href: `/app/organisations/${orgSlug}`, icon: LayoutDashboard },
         { label: "Annual Report", href: `/app/report/${orgSlug}`, icon: FileEdit },
+        { label: "Documents", href: `/app/organisations/${orgSlug}/documents`, icon: FileStack },
         { label: "Compliance", href: "/app/compliance", icon: FileCheck2 },
         { label: "Notifications", href: "/app/notifications", icon: Bell },
       ],
@@ -26,6 +27,7 @@ export function navForRole(role: Role, orgSlug?: string): { main: NavItem[]; adm
     { label: "Portfolio Overview", href: "/app/portfolio", icon: LayoutDashboard },
     { label: "Organisations", href: "/app/organisations", icon: Building2 },
     { label: "Submissions", href: "/app/submissions", icon: ClipboardList },
+    { label: "Documents", href: "/app/documents", icon: FileStack },
     { label: "Compliance", href: "/app/compliance", icon: FileCheck2 },
     { label: "Notifications", href: "/app/notifications", icon: Bell },
   ];
