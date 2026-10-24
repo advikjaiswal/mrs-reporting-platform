@@ -1,0 +1,335 @@
+// MRS Reporting Platform — real data layer.
+// Pooled connection for runtime queries, direct connection for migrations —
+// per Neon's documented Prisma pattern (pooled for app traffic, direct for DDL).
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Connection URL lives in prisma.config.ts (Prisma 7 moved it out of the
+// schema file). The running app connects separately via the Neon driver
+// adapter in lib/db/client.ts, using the pooled DATABASE_URL.
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Identity & access (PRD §4, §5, §14)
+// ---------------------------------------------------------------------------
+
+enum Role {
+  SUPER_ADMIN
+  VIC_ADMIN
+  ZBL
+  RMF
+  PARTNER_ORG
+}
+
+enum ThematicArea {
+  CONSERVATION_RESTORATION
+  LIVELIHOODS
+  EDUCATION
+  POLICY_RESEARCH
+  OTHER
+}
+
+enum ProjectStatus {
+  ONGOING
+  COMPLETED
+  EXTENDED
+}
+
+model Organisation {
+  id              String         @id @default(cuid())
+  slug            String         @unique
+  name            String
+  orgType         String
+  contactEmail    String
+  contactPhone    String?
+  thematicAreas   ThematicArea[]
+  states          String[]
+  districts       String[]
+  grantRef        String? // associated programme/grant reference
+  verified        Boolean        @default(false)
+  verifiedAt      DateTime?
+  verifiedBy      User?          @relation("OrgVerifiedBy", fields: [verifiedById], references: [id])
+  verifiedById    String?
+  reportingYear   String         @default("2025–26")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  users        User[]         @relation("OrgUsers")
+  programmes   Programme[]
+  submissions  Submission[]
+  attachments  Attachment[]
+  auditLogs    AuditLog[]
+  notifications Notification[]
+}
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  passwordHash   String
+  name           String
+  role           Role
+  // Partner Org users belong to exactly one organisation. Super Admin / ZBL /
+  // RMF / VIC Admin are not org-scoped (VIC Admin is scoped by thematicAreas
+  // instead, per PRD §4.2's explicit "not automatically ... unrelated
+  // thematic data" requirement).
+  organisation   Organisation?  @relation("OrgUsers", fields: [organisationId], references: [id])
+  organisationId String?
+  thematicAreas  ThematicArea[] // VIC Admin's assigned bucket(s); configurable per §4.2
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  verifiedOrgs     Organisation[]   @relation("OrgVerifiedBy")
+  authoredVersions FormSchemaVersion[]
+  submissions      Submission[]     @relation("SubmittedBy")
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  attachments      Attachment[]     @relation("UploadedBy")
+}
+
+// ---------------------------------------------------------------------------
+// Programme / project (PRD §16 data model)
+// ---------------------------------------------------------------------------
+
+model Programme {
+  id             String        @id @default(cuid())
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  organisationId String
+  name           String
+  thematicArea   ThematicArea
+  status         ProjectStatus @default(ONGOING)
+  createdAt      DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Reporting periods (PRD §17 — quarterly / half-yearly / annual)
+// ---------------------------------------------------------------------------
+
+enum ReportingPeriodType {
+  QUARTERLY
+  HALF_YEARLY
+  ANNUAL
+}
+
+model ReportingPeriod {
+  id        String              @id @default(cuid())
+  type      ReportingPeriodType
+  label     String // e.g. "FY 2025–26", "Q1 FY 2025–26"
+  startsOn  DateTime
+  endsOn    DateTime
+  createdAt DateTime            @default(now())
+
+  submissions Submission[]
+
+  @@unique([type, label])
+}
+
+// ---------------------------------------------------------------------------
+// Form schema — versioned, Super-Admin-editable (PRD §6)
+// ---------------------------------------------------------------------------
+
+enum SchemaVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model FormSchemaVersion {
+  id          String              @id @default(cuid())
+  version     String // "1.0", "1.1", "2.0"...
+  status      SchemaVersionStatus @default(DRAFT)
+  publishedAt DateTime?
+  authoredBy  User                @relation(fields: [authoredById], references: [id])
+  authoredById String
+  createdAt   DateTime            @default(now())
+
+  sections    FormSectionDef[]
+  submissions Submission[]
+
+  @@unique([version])
+}
+
+model FormSectionDef {
+  id              String            @id @default(cuid())
+  schemaVersion   FormSchemaVersion @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  schemaVersionId String
+  order           Int
+  code            String // "1", "2", ... "15"
+  title           String
+  description     String?
+  legalBasis      String?
+  core            Boolean           @default(false)
+  mcaMandatory    Boolean           @default(false)
+  // Guidance panel content (PRD §7.3), folded onto the section rather than a
+  // separate 1:1 table — this app has never needed per-field guidance rows.
+  whatToInclude    String[]
+  whatNotToInclude String[]
+  definitions      Json? // { term, definition }[]
+  requiredEvidence String[]
+
+  questions FormQuestionDef[]
+
+  @@unique([schemaVersionId, code])
+}
+
+model FormQuestionDef {
+  id            String         @id @default(cuid())
+  section       FormSectionDef @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sectionId     String
+  order         Int
+  fieldKey      String // stable key used inside Submission.answers JSON
+  label         String
+  helpText      String?
+  type          String // mirrors the existing FormFieldType union
+  options       Json? // string[]
+  wordLimit     Int?
+  required      Boolean        @default(false)
+  mcaMandatory  Boolean        @default(false)
+  conditionalOn Json? // { fieldId, equals }
+  columns       Json? // FormFieldColumn[] for repeatable tables
+
+  @@unique([sectionId, fieldKey])
+}
+
+// ---------------------------------------------------------------------------
+// Submissions (PRD §10)
+// ---------------------------------------------------------------------------
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+  RETURNED
+}
+
+model Submission {
+  id                String            @id @default(cuid())
+  organisation      Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  organisationId    String
+  reportingPeriod   ReportingPeriod   @relation(fields: [reportingPeriodId], references: [id])
+  reportingPeriodId String
+  schemaVersion     FormSchemaVersion @relation(fields: [schemaVersionId], references: [id])
+  schemaVersionId   String
+  status            SubmissionStatus  @default(DRAFT)
+  // Canonical answer content, shaped exactly like the existing app's
+  // AllAnswers = Record<sectionId, Record<fieldId, unknown>>. A fully
+  // normalized per-question row table was considered and rejected: Section
+  // 12's nested repeatable mechanism/risk arrays don't fit a flat EAV model
+  // without a second denormalization step, and the JSON column is what the
+  // rest of the app (submission-transform.ts) already expects to read.
+  answers           Json              @default("{}")
+  sectionCompletion Json              @default("{}") // { [sectionId]: "Completed"|"Partial"|"Pending" }
+  submittedBy       User?             @relation("SubmittedBy", fields: [submittedById], references: [id])
+  submittedById     String?
+  submittedAt       DateTime?
+  returnReason      String? // populated when status = RETURNED
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  attachments Attachment[]
+
+  @@unique([organisationId, reportingPeriodId])
+}
+
+// ---------------------------------------------------------------------------
+// Document metadata (PRD §9.1–9.2). File bytes live in Vercel Blob — Oracle
+// Cloud DMS integration is explicitly out of scope for this pass.
+// ---------------------------------------------------------------------------
+
+model Attachment {
+  id             String        @id @default(cuid())
+  organisation   Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  organisationId String
+  submission     Submission?   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionId   String?
+  sectionId      String // which form section this evidences
+  fieldId        String?
+  documentType   String // "Grant Agreement" | "FUC" | "Audit Report" | "Evidence" | "Other" ...
+  filename       String
+  blobUrl        String
+  mimeType       String
+  sizeBytes      Int
+  version        Int           @default(1)
+  uploadedBy     User          @relation("UploadedBy", fields: [uploadedById], references: [id])
+  uploadedById   String
+  uploadedAt     DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Audit trail (PRD §13) — immutable to ordinary users; written at the data
+// access layer so it can't be bypassed by going straight to a mutation.
+// ---------------------------------------------------------------------------
+
+enum AuditAction {
+  LOGIN
+  LOGIN_FAILED
+  FORM_CREATE
+  FORM_EDIT
+  FORM_PUBLISH
+  DATA_ENTRY
+  DATA_EDIT
+  SUBMIT
+  SUBMISSION_LOCK
+  SUBMISSION_UNLOCK
+  SUBMISSION_RETURN
+  DOCUMENT_UPLOAD
+  DOCUMENT_REPLACE
+  DOCUMENT_DELETE
+  USER_CREATE
+  USER_EDIT
+  USER_DEACTIVATE
+  PERMISSION_CHANGE
+  ORG_CREATE
+  ORG_VERIFY
+}
+
+model AuditLog {
+  id             String        @id @default(cuid())
+  actor          User          @relation(fields: [actorId], references: [id])
+  actorId        String
+  organisation   Organisation? @relation(fields: [organisationId], references: [id])
+  organisationId String?
+  action         AuditAction
+  entityType     String // "Submission" | "Organisation" | "User" | "FormSchemaVersion" ...
+  entityId       String
+  before         Json?
+  after          Json?
+  occurredAt     DateTime      @default(now())
+
+  @@index([organisationId])
+  @@index([entityType, entityId])
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (PRD §19)
+// ---------------------------------------------------------------------------
+
+enum NotificationType {
+  ORG_REGISTERED
+  ORG_VERIFIED
+  FORM_ASSIGNED
+  DRAFT_SAVED
+  SUBMISSION_COMPLETED
+  SUBMISSION_RETURNED
+  MISSING_INFO
+  DEADLINE_REMINDER
+}
+
+model Notification {
+  id             String           @id @default(cuid())
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  organisation   Organisation?    @relation(fields: [organisationId], references: [id])
+  organisationId String?
+  type           NotificationType
+  title          String
+  message        String
+  link           String?
+  read           Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+
+  @@index([userId, read])
+}
