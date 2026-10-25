@@ -3,6 +3,7 @@ import { ArrowUp, ArrowDown, Trash2, Plus } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
@@ -124,6 +125,34 @@ export default async function FormBuilderPage() {
                     </div>
                   </div>
 
+                  <details className="rounded-md border border-dashed border-border p-3">
+                    <summary className="cursor-pointer select-none text-xs font-medium text-muted-foreground">Guidance panel content (right-side help for this section)</summary>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1">
+                        <Label className="text-xs text-muted-foreground">What to include (one per line)</Label>
+                        <Textarea name={`whatToInclude__${section.id}`} form={EDIT_FORM_ID} defaultValue={section.whatToInclude.join("\n")} rows={4} className="text-xs" />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label className="text-xs text-muted-foreground">What not to include (one per line)</Label>
+                        <Textarea name={`whatNotToInclude__${section.id}`} form={EDIT_FORM_ID} defaultValue={section.whatNotToInclude.join("\n")} rows={4} className="text-xs" />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label className="text-xs text-muted-foreground">Required evidence (one per line)</Label>
+                        <Textarea name={`requiredEvidence__${section.id}`} form={EDIT_FORM_ID} defaultValue={section.requiredEvidence.join("\n")} rows={4} className="text-xs" />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label className="text-xs text-muted-foreground">Definitions — one per line, as &quot;Term: definition&quot;</Label>
+                        <Textarea
+                          name={`definitions__${section.id}`}
+                          form={EDIT_FORM_ID}
+                          defaultValue={((section.definitions as { term: string; definition: string }[] | null) ?? []).map((d) => `${d.term}: ${d.definition}`).join("\n")}
+                          rows={4}
+                          className="text-xs"
+                        />
+                      </div>
+                    </div>
+                  </details>
+
                   <div className="space-y-3">
                     {section.questions.map((q, qIndex) => {
                       const boundRemoveQuestion = removeQuestionAction.bind(null, schema.id, section.code, q.fieldKey);
@@ -135,6 +164,15 @@ export default async function FormBuilderPage() {
                           <div className="space-y-2">
                             <Input name={`label__${q.id}`} form={EDIT_FORM_ID} defaultValue={q.label} className="font-medium" />
                             <Input name={`helpText__${q.id}`} form={EDIT_FORM_ID} defaultValue={q.helpText ?? ""} placeholder="Help text" className="text-xs text-muted-foreground" />
+                            {["dropdown", "multiselect", "radio"].includes(q.type) && (
+                              <Input
+                                name={`options__${q.id}`}
+                                form={EDIT_FORM_ID}
+                                defaultValue={(q.options as string[] | null)?.join(", ") ?? ""}
+                                placeholder="Options, comma-separated"
+                                className="text-xs"
+                              />
+                            )}
                           </div>
                           <div className="flex items-center gap-3 text-xs">
                             <label className="flex items-center gap-1.5">

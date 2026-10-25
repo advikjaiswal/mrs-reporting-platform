@@ -19,12 +19,17 @@ export function FieldRenderer({
   onChange,
   numberLabel,
   onFileUpload,
+  readOnly,
+  readOnlyDisplay,
 }: {
   field: FormField;
   value: unknown;
   onChange: (value: unknown) => void;
   numberLabel?: string;
   onFileUpload?: (file: File) => Promise<string>;
+  /** Derived/computed fields (e.g. Section 2's auto-calculated totals) — shown as plain text, never an editable input. */
+  readOnly?: boolean;
+  readOnlyDisplay?: string;
 }) {
   return (
     <FieldShell
@@ -34,9 +39,13 @@ export function FieldRenderer({
       mcaMandatory={field.mcaMandatory}
       stacked={field.type === "repeatable" || field.type === "sustainabilityProjects" || field.type === "scalingRecords" || field.type === "convergenceRecords" || field.type === "riskProjects"}
     >
-      {(field.type === "text" || field.type === "number" || field.type === "currency" || field.type === "date") && (
-        <SimpleInput type={field.type} id={field.id} value={(value as string) ?? ""} onChange={onChange} />
-      )}
+      {readOnly ? (
+        <p className="flex h-9 items-center text-sm font-semibold tabular-nums text-foreground">{readOnlyDisplay}</p>
+      ) : (
+        <>
+          {(field.type === "text" || field.type === "number" || field.type === "currency" || field.type === "date") && (
+            <SimpleInput type={field.type} id={field.id} value={(value as string) ?? ""} onChange={onChange} />
+          )}
       {field.type === "dropdown" && <DropdownField options={field.options ?? []} value={(value as string) ?? ""} onChange={onChange} />}
       {field.type === "multiselect" && (
         <MultiSelectField id={field.id} options={field.options ?? []} value={(value as string[]) ?? []} onChange={onChange} />
@@ -57,7 +66,9 @@ export function FieldRenderer({
       {field.type === "convergenceRecords" && (
         <ConvergenceRecordsField id={field.id} value={(value as ConvergenceRecordValue[]) ?? []} onChange={onChange} />
       )}
-      {field.type === "riskProjects" && <RiskProjectsField id={field.id} value={(value as RiskProjectValue[]) ?? []} onChange={onChange} />}
+          {field.type === "riskProjects" && <RiskProjectsField id={field.id} value={(value as RiskProjectValue[]) ?? []} onChange={onChange} />}
+        </>
+      )}
     </FieldShell>
   );
 }

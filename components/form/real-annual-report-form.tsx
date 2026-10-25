@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Save, Send, CheckCircle2, Lock } from "lucide-react";
+import { Save, Send, CheckCircle2, Lock, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { cn } from "@/lib/utils";
 import { FormSectionNav } from "./form-section-nav";
 import { FormQuestionPanel } from "./form-question-panel";
 import { FormGuidancePanel } from "./form-guidance-panel";
 import { GuidelinesPanel } from "./guidelines-panel";
+import { tierForGrant, TIER_LABEL } from "@/lib/data/tier";
 import type { AllAnswers } from "@/lib/submission-storage";
 import type { FormSection, FormGuidanceEntry, SectionStatus } from "@/types";
 
@@ -51,6 +53,7 @@ export function RealAnnualReportForm({
   saveDraft,
   submit,
   uploadFile,
+  fallbackGrantReceived,
 }: {
   orgSlug: string;
   sections: FormSection[];
@@ -62,6 +65,8 @@ export function RealAnnualReportForm({
   saveDraft: Action;
   submit: Action;
   uploadFile: (sectionId: string, fieldId: string, file: File) => Promise<string>;
+  /** Organisation.grant.cumulativeReceived from prior submissions — used to compute tier before Section 1's own cumulativeGrantReceived field has been filled in this draft. */
+  fallbackGrantReceived: number;
 }) {
   const router = useRouter();
   const [activeId, setActiveId] = useState("guidelines");
@@ -70,18 +75,44 @@ export function RealAnnualReportForm({
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [guidanceCollapsed, setGuidanceCollapsed] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [autosaveState, setAutosaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
   const locked = status === "SUBMITTED" || status === "LOCKED" || !canEdit;
+
+  // Checklist §1 "Implement draft autosave" — debounced, silent (no toast spam),
+  // and skipped whenever there's nothing new to save or the report is locked.
+  const lastSavedRef = useRef(initialAnswers);
+  const statusesRef = useRef<Record<string, SectionStatus>>({});
+  useEffect(() => {
+    if (locked) return;
+    if (answers === lastSavedRef.current) return;
+    const timer = setTimeout(() => {
+      setAutosaveState("saving");
+      saveDraft(answers, statusesRef.current)
+        .then(() => {
+          lastSavedRef.current = answers;
+          setStatus((s) => (s === "NOT_STARTED" ? "DRAFT" : s));
+          setAutosaveState("saved");
+        })
+        .catch(() => setAutosaveState("error"));
+    }, 3000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers, locked]);
 
   const statuses = useMemo(() => {
     const result: Record<string, SectionStatus> = {};
     for (const s of sections) result[s.id] = computeStatus(s, answers[s.id] ?? {});
     return result;
   }, [sections, answers]);
+  statusesRef.current = statuses;
 
-  const activeSection = activeId === "guidelines" ? undefined : sections.find((s) => s.id === activeId);
+  const activeSection = activeId === "guidelines" || activeId === "review" ? undefined : sections.find((s) => s.id === activeId);
   const activeGuidance = guidance.find((g) => g.sectionId === activeId && !g.fieldId);
   const completedCount = Object.values(statuses).filter((s) => s === "Completed").length;
+
+  const grantReceivedTyped = parseFloat(String((answers.a1 as Record<string, unknown> | undefined)?.cumulativeGrantReceived ?? ""));
+  const tier = tierForGrant(Number.isFinite(grantReceivedTyped) && grantReceivedTyped > 0 ? grantReceivedTyped : fallbackGrantReceived);
 
   function handleFieldChange(fieldId: string, value: unknown) {
     if (locked) return;
@@ -92,6 +123,8 @@ export function RealAnnualReportForm({
     startTransition(async () => {
       try {
         await saveDraft(answers, statuses);
+        lastSavedRef.current = answers;
+        setAutosaveState("saved");
         setStatus("DRAFT");
         toast.success("Draft saved", { description: "Your answers are saved to the server." });
       } catch (e) {
@@ -100,12 +133,19 @@ export function RealAnnualReportForm({
     });
   }
 
-  function handleSubmit() {
-    const incomplete = sections.filter((s) => statuses[s.id] !== "Completed" && s.fields.some((f) => f.required));
-    if (incomplete.length > 0) {
-      toast.error("Some required sections are incomplete", { description: incomplete.map((s) => s.title).join(", ") });
+  const incompleteSections = sections.filter((s) => statuses[s.id] !== "Completed" && s.fields.some((f) => f.required));
+
+  /** Checklist §1 "Implement submission review" — Submit opens a read-only summary of every section's
+   *  status first; the actual submission only happens from there, via handleConfirmSubmit. */
+  function handleGoToReview() {
+    if (incompleteSections.length > 0) {
+      toast.error("Some required sections are incomplete", { description: incompleteSections.map((s) => s.title).join(", ") });
       return;
     }
+    setActiveId("review");
+  }
+
+  function handleConfirmSubmit() {
     startTransition(async () => {
       try {
         await submit(answers, statuses);
@@ -122,9 +162,19 @@ export function RealAnnualReportForm({
     <div className="flex h-[calc(100vh-57px)] flex-col">
       <div className="flex flex-col gap-2 border-b border-border px-6 py-2.5">
         <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">
-            {completedCount} of {sections.length} sections complete
-            {(status === "SUBMITTED" || status === "LOCKED") && <span className="ml-2 text-[#0ca30c]">· Submitted</span>}
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {completedCount} of {sections.length} sections complete
+              {(status === "SUBMITTED" || status === "LOCKED") && <span className="ml-2 text-[#0ca30c]">· Submitted</span>}
+            </span>
+            <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground" title={TIER_LABEL[tier]}>
+              Tier {tier}
+            </span>
+            {!locked && autosaveState !== "idle" && (
+              <span className="text-[11px] text-muted-foreground">
+                {autosaveState === "saving" ? "Saving…" : autosaveState === "saved" ? "All changes saved" : "Autosave failed — use Save Draft"}
+              </span>
+            )}
           </p>
           <div className="flex items-center gap-2">
             {locked ? (
@@ -132,15 +182,19 @@ export function RealAnnualReportForm({
                 <Lock className="size-3.5" />
                 {canEdit ? "Submitted — locked for editing" : "View only"}
               </span>
+            ) : activeId === "review" ? (
+              <Button variant="outline" size="sm" onClick={() => setActiveId("guidelines")} disabled={pending}>
+                Back to form
+              </Button>
             ) : (
               <>
                 <Button variant="outline" size="sm" onClick={handleSaveDraft} disabled={pending}>
                   <Save className="size-3.5" />
                   Save Draft
                 </Button>
-                <Button size="sm" onClick={handleSubmit} disabled={pending}>
-                  <Send className="size-3.5" />
-                  Submit
+                <Button size="sm" onClick={handleGoToReview} disabled={pending}>
+                  <ClipboardCheck className="size-3.5" />
+                  Review &amp; Submit
                 </Button>
               </>
             )}
@@ -163,19 +217,78 @@ export function RealAnnualReportForm({
         />
         {activeId === "guidelines" ? (
           <GuidelinesPanel />
+        ) : activeId === "review" ? (
+          <div className="flex-1 overflow-y-auto">
+            <div className="mx-auto max-w-2xl px-6 py-6">
+              <h2 className="text-lg font-semibold text-foreground">Review before submitting</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Check every section below. Once submitted, this report is locked — a Super Admin will need to return it for correction before you can edit it again.
+              </p>
+              <div className="mt-4 divide-y divide-border rounded-lg border border-border">
+                {sections.map((s) => {
+                  const sectionAnswers = answers[s.id] ?? {};
+                  const missing = s.fields.filter((f) => {
+                    if (!f.required) return false;
+                    if (f.conditionalOn && sectionAnswers[f.conditionalOn.fieldId] !== f.conditionalOn.equals) return false;
+                    return !isFilled(sectionAnswers[f.id]);
+                  });
+                  return (
+                    <div key={s.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                      <div>
+                        <button type="button" onClick={() => setActiveId(s.id)} className="text-sm font-medium text-foreground hover:underline">
+                          Section {s.code}: {s.title}
+                        </button>
+                        {missing.length > 0 && <p className="mt-0.5 text-xs text-destructive">Missing: {missing.map((f) => f.label).join(", ")}</p>}
+                      </div>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                          statuses[s.id] === "Completed" && "bg-[#0ca30c]/10 text-[#0ca30c]",
+                          statuses[s.id] === "Partial" && "bg-amber-100 text-amber-700",
+                          statuses[s.id] === "Pending" && "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {statuses[s.id]}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-6 flex items-center gap-2">
+                <Button onClick={handleConfirmSubmit} disabled={pending}>
+                  <Send className="size-3.5" />
+                  Confirm &amp; Submit
+                </Button>
+                <Button variant="outline" onClick={() => setActiveId("guidelines")} disabled={pending}>
+                  Back to form
+                </Button>
+              </div>
+            </div>
+          </div>
         ) : (
           activeSection && (
-            <FormQuestionPanel
-              section={activeSection}
-              answers={answers[activeId] ?? {}}
-              onFieldChange={handleFieldChange}
-              onFileUpload={locked ? undefined : (fieldId, file) => uploadFile(activeId, fieldId, file)}
-            />
+            <div className={cn("relative flex min-h-0 flex-1 flex-col", locked && "pointer-events-none select-none opacity-60")}>
+              {locked && (
+                <div className="pointer-events-none sticky top-0 z-10 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs font-medium text-amber-800">
+                  <Lock className="size-3.5 shrink-0" />
+                  {canEdit
+                    ? "This report has been submitted and is locked — nothing on this page can be edited. Ask a Super Admin to return it for correction if changes are needed."
+                    : "View only — you don't have edit access to this organisation's report."}
+                </div>
+              )}
+              <FormQuestionPanel
+                section={activeSection}
+                answers={answers[activeId] ?? {}}
+                onFieldChange={handleFieldChange}
+                onFileUpload={locked ? undefined : (fieldId, file) => uploadFile(activeId, fieldId, file)}
+                tier={tier}
+              />
+            </div>
           )
         )}
         <FormGuidancePanel
-          guidance={activeGuidance}
-          sectionTitle={activeId === "guidelines" ? "Guidelines" : activeSection?.title ?? ""}
+          guidance={activeId === "review" ? undefined : activeGuidance}
+          sectionTitle={activeId === "guidelines" ? "Guidelines" : activeId === "review" ? "Review" : activeSection?.title ?? ""}
           collapsed={guidanceCollapsed}
           onToggleCollapsed={() => setGuidanceCollapsed((c) => !c)}
         />

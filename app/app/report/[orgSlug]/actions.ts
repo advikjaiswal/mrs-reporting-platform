@@ -140,7 +140,7 @@ export async function uploadAttachmentAction(orgId: string, periodId: string, se
 
   const { url, sizeBytes, mimeType } = await uploadDocument(`org/${orgId}/${sectionId}`, file);
 
-  await prisma.attachment.create({
+  const attachment = await prisma.attachment.create({
     data: {
       organisationId: orgId,
       submissionId: existing?.id,
@@ -155,7 +155,9 @@ export async function uploadAttachmentAction(orgId: string, periodId: string, se
     },
   });
 
-  await logAudit({ actorId: session.user.id, organisationId: orgId, action: "DOCUMENT_UPLOAD", entityType: "Attachment", entityId: url, after: { filename: file.name, sectionId, fieldId } });
+  await logAudit({ actorId: session.user.id, organisationId: orgId, action: "DOCUMENT_UPLOAD", entityType: "Attachment", entityId: attachment.id, after: { filename: file.name, sectionId, fieldId } });
 
-  return url;
+  // Never return the raw private blob URL — it alone doesn't carry RBAC. Every real
+  // download goes through this app-controlled route, which re-checks org access first.
+  return `/api/attachments/${attachment.id}`;
 }

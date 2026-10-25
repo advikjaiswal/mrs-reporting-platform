@@ -27,8 +27,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user || !user.active) return null;
 
+        // Checklist §7 — brute-force lockout: 5 failed attempts locks the account for 15 minutes.
+        if (user.lockedUntil && user.lockedUntil > new Date()) return null;
+
         const valid = await bcrypt.compare(password, user.passwordHash);
-        if (!valid) return null;
+        if (!valid) {
+          const attempts = user.failedLoginAttempts + 1;
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { failedLoginAttempts: attempts, lockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null },
+          });
+          return null;
+        }
+
+        if (user.failedLoginAttempts > 0) await prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
 
         await logAudit({ actorId: user.id, action: "LOGIN", entityType: "User", entityId: user.id });
 

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { canAccessOrg, canEditOrg } from "@/lib/authz/scope";
 import { getActiveSchemaVersion, getSchemaVersionById, toFormSections, toFormGuidance } from "@/lib/data/forms";
-import { CURRENT_FY_LABEL } from "@/lib/data/organisations";
+import { CURRENT_FY_LABEL, getScopedOrgBySlug } from "@/lib/data/organisations";
 import { RealAnnualReportForm } from "@/components/form/real-annual-report-form";
 import { saveDraftAction, submitAction, uploadAttachmentAction } from "./actions";
 import type { AllAnswers } from "@/lib/submission-storage";
@@ -31,6 +31,11 @@ export default async function RealReportPage({ params }: { params: Promise<{ org
   const guidance = toFormGuidance(schemaVersion);
   const canEdit = canEditOrg(session.user, org);
 
+  // Tier (checklist §1) must be knowable even before this draft's own a1.cumulativeGrantReceived
+  // is filled in, so it falls back to the figure from the org's latest submitted answers.
+  const orgSummary = await getScopedOrgBySlug(session.user, orgSlug);
+  const fallbackGrantReceived = orgSummary?.org.grant.cumulativeReceived ?? 0;
+
   const boundSave = saveDraftAction.bind(null, org.id, period.id, schemaVersion.id, existing?.id);
   const boundSubmit = submitAction.bind(null, org.id, period.id, schemaVersion.id, existing?.id);
   const boundUpload = uploadAttachmentAction.bind(null, org.id, period.id);
@@ -47,6 +52,7 @@ export default async function RealReportPage({ params }: { params: Promise<{ org
       saveDraft={boundSave}
       submit={boundSubmit}
       uploadFile={boundUpload}
+      fallbackGrantReceived={fallbackGrantReceived}
     />
   );
 }

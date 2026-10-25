@@ -57,7 +57,7 @@ export default async function OrgDocumentsPage({ params }: { params: Promise<{ o
                   <TableCell className="whitespace-nowrap text-muted-foreground">{a.uploadedAt.toLocaleDateString("en-IN")}</TableCell>
                   <TableCell className="text-muted-foreground">{formatSize(a.sizeBytes)}</TableCell>
                   <TableCell>
-                    <a href={a.blobUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                    <a href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
                       <Download className="size-3.5" />
                       View
                     </a>

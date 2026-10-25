@@ -37,8 +37,8 @@ export function FileUploadField({
     try {
       const url = await onUpload(file);
       onChange?.(url);
-    } catch {
-      setError("Upload failed — try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed — try again.");
       setFileName(null);
     } finally {
       setUploading(false);

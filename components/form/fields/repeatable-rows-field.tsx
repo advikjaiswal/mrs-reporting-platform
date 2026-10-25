@@ -54,7 +54,11 @@ function RowsTable({ columns, rows, onChange, id }: Omit<RepeatableRowsFieldProp
             <TableRow key={i}>
               {columns.map((c) => (
                 <TableCell key={c.id} className="min-w-[140px]">
-                  {c.type === "evidence" ? (
+                  {c.type === "variance" ? (
+                    <span className="text-sm tabular-nums text-muted-foreground">
+                      ₹{((parseFloat(row.budgeted) || 0) - (parseFloat(row.actual) || 0)).toLocaleString("en-IN")}
+                    </span>
+                  ) : c.type === "evidence" ? (
                     <EvidenceCell id={`${id}-${i}-${c.id}`} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />
                   ) : c.type === "dropdown" && c.options ? (
                     <DropdownField options={c.options} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />

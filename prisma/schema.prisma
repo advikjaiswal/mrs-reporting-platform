@@ -79,6 +79,10 @@ model User {
   organisationId String?
   thematicAreas  ThematicArea[] // VIC Admin's assigned bucket(s); configurable per §4.2
   active         Boolean        @default(true)
+  // Checklist §7 "OWASP Top 10 review" — basic brute-force lockout, stored on the
+  // row (not in-memory) so it holds up across Vercel's multiple serverless instances.
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -190,6 +194,7 @@ model FormQuestionDef {
   mcaMandatory  Boolean        @default(false)
   conditionalOn Json? // { fieldId, equals }
   columns       Json? // FormFieldColumn[] for repeatable tables
+  tierGate      Json? // ("A"|"B"|"C")[] — checklist §1, grantee-tier conditional visibility
 
   @@unique([sectionId, fieldKey])
 }

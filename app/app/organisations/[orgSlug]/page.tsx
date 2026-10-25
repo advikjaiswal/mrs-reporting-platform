@@ -6,12 +6,18 @@ import { KpiRow } from "@/components/dashboard/kpi-row";
 import { KpiStatCard } from "@/components/dashboard/kpi-stat-card";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { SubmissionStatusBadge } from "@/components/dashboard/status-badge";
+import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
+import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
+import { RankedBarChart } from "@/components/charts/ranked-bar-chart";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ICON_ACCENTS } from "@/lib/chart-colors";
+import { ICON_ACCENTS, SERIES } from "@/lib/chart-colors";
+import { SHORT_CATEGORY_LABEL } from "@/lib/financial-labels";
 import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { getScopedOrgBySlug, canEditRealOrg } from "@/lib/data/organisations";
+import { getOrgChartData } from "@/lib/data/dashboard-charts";
+import type { FinancialCategory } from "@/types";
 
 export default async function RealOrgDetailPage({ params }: { params: Promise<{ orgSlug: string }> }) {
   const session = await requireSessionOrRedirect();
@@ -21,6 +27,8 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
 
   const { org, override } = summary;
   const canEdit = canEditRealOrg(session.user, org);
+  const charts = getOrgChartData(summary);
+  const hasImpact = charts && charts.impactByLevel.some((l) => l.observed > 0 || l.anticipated > 0);
 
   return (
     <>
@@ -47,8 +55,46 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
           <KpiStatCard icon={TrendingUp} label="Outcome Achievement" value={formatPercent(org.achievement.outcomePct)} color={ICON_ACCENTS[3]} />
         </KpiRow>
 
+        {charts && (charts.financialOverview.length > 0 || hasImpact || charts.sdgBreakdown.length > 0) && (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            {charts.financialOverview.length > 0 && (
+              <ChartPanel title="Financial Summary (₹ Lakh)" className="xl:col-span-1">
+                <GroupedBarChart
+                  categoryKey="category"
+                  data={charts.financialOverview.map((f) => ({
+                    category: SHORT_CATEGORY_LABEL[f.category as FinancialCategory] ?? f.category,
+                    budgeted: Number((f.budgeted / 1_00_000).toFixed(1)),
+                    actual: Number((f.actual / 1_00_000).toFixed(1)),
+                  }))}
+                  series={[
+                    { key: "budgeted", label: "Budgeted", color: SERIES.planned },
+                    { key: "actual", label: "Actual", color: SERIES.actual },
+                  ]}
+                />
+              </ChartPanel>
+            )}
+            {hasImpact && (
+              <ChartPanel title="Impact (Observed vs Anticipated)">
+                <StackedBarChart
+                  categoryKey="level"
+                  data={charts.impactByLevel.map((l) => ({ level: l.level, observed: l.observed, anticipated: l.anticipated }))}
+                  series={[
+                    { key: "observed", label: "Observed", color: SERIES.actual },
+                    { key: "anticipated", label: "Anticipated / Emerging", color: SERIES.slot4 },
+                  ]}
+                />
+              </ChartPanel>
+            )}
+            {charts.sdgBreakdown.length > 0 && (
+              <ChartPanel title="SDG Alignment">
+                <RankedBarChart data={charts.sdgBreakdown.map((s) => ({ label: s.label, value: s.value }))} />
+              </ChartPanel>
+            )}
+          </div>
+        )}
+
         {override && override.financialLines.length > 0 && (
-          <ChartPanel title="Financials (from submitted data)">
+          <ChartPanel title="Financials — detail">
             <Table>
               <TableHeader>
                 <TableRow>

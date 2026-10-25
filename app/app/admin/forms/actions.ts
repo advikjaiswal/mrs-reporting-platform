@@ -34,6 +34,7 @@ interface EditableQuestion {
   mcaMandatory: boolean;
   conditionalOn: Prisma.InputJsonValue | undefined;
   columns: Prisma.InputJsonValue | undefined;
+  tierGate: Prisma.InputJsonValue | undefined;
 }
 
 interface EditableSection {
@@ -75,6 +76,7 @@ function toEditableSections(current: SchemaVersionWithContent): EditableSection[
       mcaMandatory: q.mcaMandatory,
       conditionalOn: (q.conditionalOn as Prisma.InputJsonValue | null) ?? undefined,
       columns: (q.columns as Prisma.InputJsonValue | null) ?? undefined,
+      tierGate: (q.tierGate as Prisma.InputJsonValue | null) ?? undefined,
     })),
   }));
 }
@@ -136,6 +138,7 @@ async function publishNewVersion(authoredById: string, versionIdToArchive: strin
           mcaMandatory: q.mcaMandatory,
           conditionalOn: q.conditionalOn,
           columns: q.columns,
+          tierGate: q.tierGate,
         })),
       });
     }
@@ -170,6 +173,36 @@ function slugify(label: string, existing: Set<string>): string {
 // Text-edit flow (unchanged behavior, now funneled through publishNewVersion)
 // ---------------------------------------------------------------------------
 
+/** Textarea -> string[]: one entry per non-blank line. */
+function linesToList(raw: FormDataEntryValue | null): string[] {
+  return String(raw ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+/** "Term: definition" per line -> [{term, definition}]. Lines without a colon are dropped. */
+function linesToDefinitions(raw: FormDataEntryValue | null): { term: string; definition: string }[] {
+  return linesToList(raw)
+    .map((line) => {
+      const idx = line.indexOf(":");
+      if (idx === -1) return null;
+      const term = line.slice(0, idx).trim();
+      const definition = line.slice(idx + 1).trim();
+      return term && definition ? { term, definition } : null;
+    })
+    .filter((d): d is { term: string; definition: string } => d !== null);
+}
+
+/** Comma-separated input -> string[] | undefined (for dropdown/radio/multiselect options). */
+function commaToOptions(raw: FormDataEntryValue | null): string[] | undefined {
+  const items = String(raw ?? "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  return items.length > 0 ? items : undefined;
+}
+
 export async function publishEditedSchemaAction(currentVersionId: string, formData: FormData) {
   const session = await requireSessionOrThrow();
   assertRole(session.user, ["SUPER_ADMIN"]);
@@ -178,21 +211,31 @@ export async function publishEditedSchemaAction(currentVersionId: string, formDa
   if (!current) throw new Error("Schema version not found.");
   const sections = await loadEditableSections(currentVersionId);
 
-  const edited = sections.map((section, i) => ({
-    ...section,
-    title: String(formData.get(`sectionTitle__${current.sections[i].id}`) ?? section.title),
-    questions: section.questions.map((q, qi) => {
-      const dbQ = current.sections[i].questions[qi];
-      return {
-        ...q,
-        label: String(formData.get(`label__${dbQ.id}`) ?? q.label),
-        helpText: String(formData.get(`helpText__${dbQ.id}`) ?? q.helpText ?? "") || null,
-        wordLimit: formData.get(`wordLimit__${dbQ.id}`) ? Number(formData.get(`wordLimit__${dbQ.id}`)) : q.wordLimit,
-        required: formData.get(`required__${dbQ.id}`) === "on",
-        mcaMandatory: formData.get(`mcaMandatory__${dbQ.id}`) === "on",
-      };
-    }),
-  }));
+  const edited = sections.map((section, i) => {
+    const dbSection = current.sections[i];
+    const hasGuidanceFields = formData.has(`whatToInclude__${dbSection.id}`);
+    return {
+      ...section,
+      title: String(formData.get(`sectionTitle__${dbSection.id}`) ?? section.title),
+      whatToInclude: hasGuidanceFields ? linesToList(formData.get(`whatToInclude__${dbSection.id}`)) : section.whatToInclude,
+      whatNotToInclude: hasGuidanceFields ? linesToList(formData.get(`whatNotToInclude__${dbSection.id}`)) : section.whatNotToInclude,
+      requiredEvidence: hasGuidanceFields ? linesToList(formData.get(`requiredEvidence__${dbSection.id}`)) : section.requiredEvidence,
+      definitions: hasGuidanceFields ? linesToDefinitions(formData.get(`definitions__${dbSection.id}`)) : section.definitions,
+      questions: section.questions.map((q, qi) => {
+        const dbQ = dbSection.questions[qi];
+        const isChoiceType = ["dropdown", "multiselect", "radio"].includes(q.type);
+        return {
+          ...q,
+          label: String(formData.get(`label__${dbQ.id}`) ?? q.label),
+          helpText: String(formData.get(`helpText__${dbQ.id}`) ?? q.helpText ?? "") || null,
+          wordLimit: formData.get(`wordLimit__${dbQ.id}`) ? Number(formData.get(`wordLimit__${dbQ.id}`)) : q.wordLimit,
+          required: formData.get(`required__${dbQ.id}`) === "on",
+          mcaMandatory: formData.get(`mcaMandatory__${dbQ.id}`) === "on",
+          options: isChoiceType && formData.has(`options__${dbQ.id}`) ? commaToOptions(formData.get(`options__${dbQ.id}`)) : q.options,
+        };
+      }),
+    };
+  });
 
   const newVersion = await publishNewVersion(session.user.id, currentVersionId, edited);
 
@@ -298,6 +341,7 @@ export async function addQuestionAction(currentVersionId: string, sectionCode: s
     mcaMandatory: false,
     conditionalOn: undefined,
     columns: undefined,
+    tierGate: undefined,
   });
 
   const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);

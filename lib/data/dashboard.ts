@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { orgScopeWhere, type AppUser } from "@/lib/authz/scope";
-import { getScopedOrgSummaries, CURRENT_FY_LABEL } from "./organisations";
+import { getScopedOrgSummaries, CURRENT_FY_LABEL, type RealOrgSummary } from "./organisations";
 import { getActiveSchemaVersion, mcaCompletion } from "./forms";
 
 function average(values: number[]): number {
@@ -8,10 +8,16 @@ function average(values: number[]): number {
   return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
-/** PRD §11.2 — Portfolio KPI cards, computed from real submitted data within this user's RBAC scope. */
-export async function getPortfolioKpis(user: AppUser) {
-  const summaries = await getScopedOrgSummaries(user);
+/**
+ * PRD §11.2 — Portfolio KPI cards, computed from real submitted data within this
+ * user's RBAC scope. Takes an already-scoped (and optionally dashboard-filtered —
+ * checklist §6 "filters for reporting year, tier and project") summaries array
+ * rather than re-fetching, so the KPI row and every chart on the page agree on
+ * exactly the same set of organisations.
+ */
+export async function getPortfolioKpis(summaries: RealOrgSummary[]) {
   const orgs = summaries.map((s) => s.org);
+  const orgIds = orgs.map((o) => o.id);
 
   const totalGrantReceived = orgs.reduce((s, o) => s + o.grant.cumulativeReceived, 0);
   const totalExpenditure = orgs.reduce((s, o) => s + o.grant.cumulativeExpenditure, 0);
@@ -23,9 +29,9 @@ export async function getPortfolioKpis(user: AppUser) {
   const inProgress = orgs.filter((o) => o.submissionStatus === "In Progress").length;
   const notStarted = orgs.filter((o) => o.submissionStatus === "Not Started").length;
 
-  const programmeCount = await prisma.programme.count({ where: { organisation: orgScopeWhere(user) } });
-  const ongoingProgrammes = await prisma.programme.count({ where: { organisation: orgScopeWhere(user), status: { in: ["ONGOING", "EXTENDED"] } } });
-  const completedProgrammes = await prisma.programme.count({ where: { organisation: orgScopeWhere(user), status: "COMPLETED" } });
+  const programmeCount = await prisma.programme.count({ where: { organisationId: { in: orgIds } } });
+  const ongoingProgrammes = await prisma.programme.count({ where: { organisationId: { in: orgIds }, status: { in: ["ONGOING", "EXTENDED"] } } });
+  const completedProgrammes = await prisma.programme.count({ where: { organisationId: { in: orgIds }, status: "COMPLETED" } });
 
   return {
     totalOrganisations: orgs.length,

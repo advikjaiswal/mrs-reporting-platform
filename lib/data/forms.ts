@@ -70,6 +70,7 @@ export function toFormSections(schema: SchemaVersionWithContent): FormSection[] 
       wordLimit: q.wordLimit ?? undefined,
       columns: (q.columns as unknown as FormFieldColumn[] | null) ?? undefined,
       conditionalOn: (q.conditionalOn as { fieldId: string; equals: string } | null) ?? undefined,
+      tierGate: (q.tierGate as ("A" | "B" | "C")[] | null) ?? undefined,
     })),
   }));
 }

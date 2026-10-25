@@ -10,6 +10,7 @@ export type FormFieldType =
   | "longtext"
   | "file"
   | "evidence"
+  | "variance"
   | "repeatable"
   | "sustainabilityProjects"
   | "scalingRecords"
@@ -35,6 +36,8 @@ export interface FormField {
   wordLimit?: number;
   columns?: FormFieldColumn[]; // for type: "repeatable"
   conditionalOn?: { fieldId: string; equals: string };
+  /** PRD §7.1/checklist §1 — only visible to grantees whose computed tier (from a1.cumulativeGrantReceived) is in this list. Omit for "every tier". */
+  tierGate?: ("A" | "B" | "C")[];
 }
 
 export type SectionStatus = "Completed" | "Partial" | "Pending" | "Error";
