@@ -17,6 +17,8 @@ import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { getScopedOrgBySlug, canEditRealOrg } from "@/lib/data/organisations";
 import { getOrgChartData } from "@/lib/data/dashboard-charts";
+import { InternalNotesCard } from "@/components/dashboard/internal-notes-card";
+import { saveInternalNotesAction } from "@/app/app/admin/actions";
 import type { FinancialCategory } from "@/types";
 
 export default async function RealOrgDetailPage({ params }: { params: Promise<{ orgSlug: string }> }) {
@@ -25,8 +27,10 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
   const summary = await getScopedOrgBySlug(session.user, orgSlug);
   if (!summary) notFound();
 
-  const { org, override } = summary;
+  const { org, override, submission } = summary;
   const canEdit = canEditRealOrg(session.user, org);
+  const showInternalNotes = session.user.role !== "PARTNER_ORG" && submission;
+  const boundSaveNotes = submission ? saveInternalNotesAction.bind(null, org.slug, submission.id) : undefined;
   const charts = getOrgChartData(summary);
   const hasImpact = charts && charts.impactByLevel.some((l) => l.observed > 0 || l.anticipated > 0);
 
@@ -54,6 +58,8 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
           <KpiStatCard icon={Target} label="Output Achievement" value={formatPercent(org.achievement.outputPct)} color={ICON_ACCENTS[2]} />
           <KpiStatCard icon={TrendingUp} label="Outcome Achievement" value={formatPercent(org.achievement.outcomePct)} color={ICON_ACCENTS[3]} />
         </KpiRow>
+
+        {showInternalNotes && boundSaveNotes && <InternalNotesCard initialNotes={submission.internalNotes ?? ""} onSave={boundSaveNotes} />}
 
         {charts && (charts.financialOverview.length > 0 || hasImpact || charts.sdgBreakdown.length > 0) && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

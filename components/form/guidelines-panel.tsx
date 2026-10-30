@@ -28,6 +28,10 @@ export function GuidelinesPanel() {
             All information is mandatory where available. If not applicable, write &quot;N/A&quot;; if unavailable, write &quot;Not
             available&quot;. Do not leave fields blank.
           </p>
+          <p className="mt-2 text-sm leading-relaxed text-foreground/90">
+            A red asterisk (*) marks a required field. The amber “MCA reporting” badge identifies information used for
+            MCA/CSR reporting; it is not a required-field asterisk. Applicability depends on the question and your grant.
+          </p>
         </section>
 
         <section className="rounded-md border border-primary/30 bg-primary/5 p-4">
@@ -60,6 +64,9 @@ export function GuidelinesPanel() {
             <li>
               Attach or hyperlink supporting documents wherever requested, including the Grant Agreement, FUC, Impact Assessment
               Report, and supporting evidence such as photographs, videos, feedback or records.
+            </li>
+            <li>
+              Every document that gets uploaded needs to be named highlighting the project/operation/activity/administrative task along with the date.
             </li>
             <li>Respect the stated word limits in narrative fields and keep responses concise and specific.</li>
             <li>

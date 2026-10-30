@@ -51,9 +51,9 @@ export function AppSidebar({ brand, subBrand, variant, orgSlug, footer }: AppSid
                 const active = item.href === pathname || (item.href.length > 1 && pathname.startsWith(item.href + "/"));
                 return (
                   <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton render={<Link href={item.href} />} isActive={active} tooltip={item.label}>
+                    <SidebarMenuButton render={<Link href={item.href} />} isActive={active} tooltip={item.label} className="h-auto min-h-8 py-2">
                       <item.icon />
-                      <span>{item.label}</span>
+                      <span className="whitespace-normal!">{item.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
@@ -68,9 +68,9 @@ export function AppSidebar({ brand, subBrand, variant, orgSlug, footer }: AppSid
           return (
             <SidebarMenu key={item.href}>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<Link href={item.href} />} isActive={active} tooltip={item.label}>
+                <SidebarMenuButton render={<Link href={item.href} />} isActive={active} tooltip={item.label} className="h-auto min-h-8 py-2">
                   <item.icon />
-                  <span>{item.label}</span>
+                  <span className="whitespace-normal!">{item.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

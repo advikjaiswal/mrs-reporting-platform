@@ -267,7 +267,12 @@ export function RealAnnualReportForm({
           </div>
         ) : (
           activeSection && (
-            <div className={cn("relative flex min-h-0 flex-1 flex-col", locked && "pointer-events-none select-none opacity-60")}>
+            // Locking must never land on this wrapper: it holds FormQuestionPanel's own
+            // `overflow-y-auto` scroll container, and `pointer-events-none` here blocks wheel
+            // scroll on the whole subtree, not just clicks — that was the "scroll is locked"
+            // bug. FormQuestionPanel applies the lock to its inner content div instead, so the
+            // scroll container itself always stays interactive.
+            <div className="relative flex min-h-0 flex-1 flex-col">
               {locked && (
                 <div className="pointer-events-none sticky top-0 z-10 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs font-medium text-amber-800">
                   <Lock className="size-3.5 shrink-0" />
@@ -277,6 +282,7 @@ export function RealAnnualReportForm({
                 </div>
               )}
               <FormQuestionPanel
+                locked={locked}
                 section={activeSection}
                 answers={answers[activeId] ?? {}}
                 onFieldChange={handleFieldChange}

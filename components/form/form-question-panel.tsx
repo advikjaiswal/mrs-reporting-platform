@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { FieldRenderer } from "./fields/field-renderer";
+import { cn } from "@/lib/utils";
 import type { FormSection } from "@/types";
 
 type Answers = Record<string, unknown>;
@@ -56,6 +57,7 @@ export function FormQuestionPanel({
   onFieldChange,
   onFileUpload,
   tier,
+  locked,
 }: {
   section: FormSection;
   answers: Answers;
@@ -63,6 +65,9 @@ export function FormQuestionPanel({
   onFileUpload?: (fieldId: string, file: File) => Promise<string>;
   /** PRD checklist §1 — tier-based conditional visibility. Omitted entirely on the public preview form, which has no concept of a grantee tier and shows every field regardless. */
   tier?: "A" | "B" | "C";
+  /** Applied to the inner content div only, never the scroll container itself — pointer-events-none
+   *  on the scroll container would also block wheel-scroll, not just clicks. */
+  locked?: boolean;
 }) {
   useFinancialAutoCalc(section, answers, onFieldChange);
 
@@ -76,7 +81,7 @@ export function FormQuestionPanel({
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-6 py-6">
+      <div className={cn("mx-auto max-w-3xl px-6 py-6", locked && "pointer-events-none select-none opacity-60")}>
         <div className="mb-4">
           <h2 className="text-lg font-semibold text-foreground">
             Section {section.code}: {section.title}
@@ -90,8 +95,8 @@ export function FormQuestionPanel({
             const displayValue = isAutoCalc ? answers[field.id] : undefined;
             return (
               <FieldRenderer
-                key={field.id}
-                field={field}
+                key={`${section.id}:${field.id}`}
+                field={field.id === "remarks" ? { ...field, label: "Remarks for this section" } : field}
                 value={answers[field.id]}
                 onChange={(v) => onFieldChange(field.id, v)}
                 numberLabel={`${section.code}${letterFor(i)}. `}

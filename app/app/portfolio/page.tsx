@@ -24,9 +24,10 @@ import { IndiaMap } from "@/components/dashboard/india-map";
 import { prisma } from "@/lib/db/client";
 import type { ThematicArea, FinancialCategory } from "@/types";
 
-export default async function RealPortfolioPage({ searchParams }: { searchParams: Promise<{ theme?: string; tier?: string; year?: string }> }) {
+export default async function RealPortfolioPage({ searchParams }: { searchParams: Promise<{ theme?: string; tier?: string; year?: string; orgs?: string }> }) {
   const session = await requireSessionOrRedirect();
-  const { theme, tier, year } = await searchParams;
+  const { theme, tier, year, orgs } = await searchParams;
+  const selectedOrgSlugs = orgs ? new Set(orgs.split(",")) : null;
 
   const [allSummaries, annualPeriods] = await Promise.all([
     getScopedOrgSummaries(session.user),
@@ -38,7 +39,12 @@ export default async function RealPortfolioPage({ searchParams }: { searchParams
   // any other year honestly shows "no data" rather than faking a second year's numbers.
   const yearMatches = !year || year === CURRENT_FY_LABEL;
   const summaries = yearMatches
-    ? allSummaries.filter((s) => (!theme || s.org.thematicAreas.includes(theme as ThematicArea)) && (!tier || tierForGrant(s.org.grant.cumulativeReceived) === tier))
+    ? allSummaries.filter(
+        (s) =>
+          (!theme || s.org.thematicAreas.includes(theme as ThematicArea)) &&
+          (!tier || tierForGrant(s.org.grant.cumulativeReceived) === tier) &&
+          (!selectedOrgSlugs || selectedOrgSlugs.has(s.org.slug))
+      )
     : [];
 
   const [kpis, charts] = await Promise.all([getPortfolioKpis(summaries), getPortfolioChartData(summaries)]);
@@ -46,6 +52,8 @@ export default async function RealPortfolioPage({ searchParams }: { searchParams
   const availableThemes = [...new Set(allSummaries.flatMap((s) => s.org.thematicAreas))].sort();
   const tierOptions = (["A", "B", "C"] as GranteeTier[]).map((t) => ({ value: t, label: TIER_LABEL[t] }));
   const yearOptions = annualPeriods.map((p) => ({ value: p.label, label: p.label }));
+  const orgOptions = allSummaries.map((s) => ({ slug: s.org.slug, name: s.org.name }));
+  const exportQuery = new URLSearchParams({ ...(theme && { theme }), ...(tier && { tier }), ...(orgs && { orgs }) }).toString();
 
   const hasSubmissions = summaries.some((s) => s.org.submissionStatus === "Submitted");
 
@@ -55,13 +63,25 @@ export default async function RealPortfolioPage({ searchParams }: { searchParams
         title="Portfolio Overview"
         subtitle="Live data — every number and chart below comes from real submitted Annual Reports in your access scope."
         actions={
-          <Button variant="outline" size="sm" render={<a href="/app/export/organisations" />} nativeButton={false}>
-            <Download className="size-3.5" />
-            Export CSV
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" render={<a href={`/app/export/organisations${exportQuery ? `?${exportQuery}` : ""}`} />} nativeButton={false}>
+              <Download className="size-3.5" />
+              Export CSV (summary)
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              render={<a href={`/app/export/submissions?view=answers${orgs ? `&orgs=${orgs}` : ""}`} />}
+              nativeButton={false}
+              title="Every answer submitted by the organisation(s) selected in the filter above, compiled into one CSV"
+            >
+              <Download className="size-3.5" />
+              Export Submitted Data
+            </Button>
+          </div>
         }
       />
-      <PortfolioFilters themes={availableThemes} tiers={tierOptions} years={yearOptions} />
+      <PortfolioFilters themes={availableThemes} tiers={tierOptions} years={yearOptions} organisations={orgOptions} />
       <div className="space-y-5 p-6">
         <KpiRow>
           <KpiStatCard icon={Building2} label="Organisations" value={String(kpis.totalOrganisations)} color={ICON_ACCENTS[0]} />

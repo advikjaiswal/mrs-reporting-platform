@@ -231,6 +231,7 @@ model Submission {
   submittedById     String?
   submittedAt       DateTime?
   returnReason      String? // populated when status = RETURNED
+  internalNotes     String? // VIC/Rainmatter-side only — never surfaced to the grantee or in any export
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 

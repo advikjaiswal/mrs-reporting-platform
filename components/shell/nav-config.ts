@@ -1,3 +1,4 @@
+import { formSections } from "@/data/form-sections";
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard,
@@ -19,6 +20,9 @@ import {
   Lightbulb,
 } from "lucide-react";
 
+const sectionTitle = (id: string) => formSections.find((section) => section.id === id)!.title;
+const outcomesAndImpactTitle = `${sectionTitle("a5")} / ${sectionTitle("a6")}`;
+
 export interface NavItem {
   label: string;
   href: string;
@@ -29,12 +33,12 @@ export const PORTFOLIO_NAV: NavItem[] = [
   { label: "Portfolio Overview", href: "/portfolio", icon: LayoutDashboard },
   { label: "Organisations", href: "/organisations", icon: Building2 },
   { label: "Programmes / Projects", href: "/programmes", icon: FolderKanban },
-  { label: "Financials", href: "/financials", icon: Landmark },
-  { label: "Outputs", href: "/outputs", icon: Target },
-  { label: "Outcomes & Impact", href: "/outcomes-impact", icon: TrendingUp },
+  { label: sectionTitle("a2"), href: "/financials", icon: Landmark },
+  { label: sectionTitle("a4"), href: "/outputs", icon: Target },
+  { label: outcomesAndImpactTitle, href: "/outcomes-impact", icon: TrendingUp },
   { label: "Geographic View", href: "/geographic-view", icon: Map },
-  { label: "Sustainability & Risk", href: "/sustainability-risk", icon: ShieldAlert },
-  { label: "SDG Alignment", href: "/sdg-alignment", icon: Globe2 },
+  { label: sectionTitle("a12"), href: "/sustainability-risk", icon: ShieldAlert },
+  { label: sectionTitle("a14"), href: "/sdg-alignment", icon: Globe2 },
   { label: "MCA Compliance", href: "/mca-compliance", icon: FileCheck2 },
   { label: "Documents", href: "/documents", icon: FileStack },
   { label: "Submissions", href: "/submissions", icon: ClipboardList },
@@ -47,16 +51,16 @@ export function partnerNav(orgSlug: string): NavItem[] {
   const base = `/organisations/${orgSlug}`;
   return [
     { label: "Overview", href: base, icon: LayoutDashboard },
-    { label: "Grant Details", href: `${base}/grant-details`, icon: FileText },
-    { label: "Financials", href: `${base}/financials`, icon: Landmark },
-    { label: "Outputs", href: `${base}/outputs`, icon: Target },
-    { label: "Outcomes & Impact", href: `${base}/outcomes-impact`, icon: TrendingUp },
-    { label: "Theory of Change", href: `${base}/theory-of-change`, icon: GitBranch },
-    { label: "Sustainability & Risk", href: `${base}/sustainability-risk`, icon: ShieldAlert },
-    { label: "Additionality", href: `${base}/additionality`, icon: Lightbulb },
-    { label: "SDG Alignment", href: `${base}/sdg-alignment`, icon: Globe2 },
+    { label: sectionTitle("a1"), href: `${base}/grant-details`, icon: FileText },
+    { label: sectionTitle("a2"), href: `${base}/financials`, icon: Landmark },
+    { label: sectionTitle("a4"), href: `${base}/outputs`, icon: Target },
+    { label: outcomesAndImpactTitle, href: `${base}/outcomes-impact`, icon: TrendingUp },
+    { label: sectionTitle("a11"), href: `${base}/theory-of-change`, icon: GitBranch },
+    { label: sectionTitle("a12"), href: `${base}/sustainability-risk`, icon: ShieldAlert },
+    { label: sectionTitle("a8"), href: `${base}/additionality`, icon: Lightbulb },
+    { label: sectionTitle("a14"), href: `${base}/sdg-alignment`, icon: Globe2 },
     { label: "MCA Compliance", href: `${base}/mca-compliance`, icon: FileCheck2 },
-    { label: "Documents", href: `${base}/documents`, icon: FileStack },
+    { label: sectionTitle("a15"), href: `${base}/documents`, icon: FileStack },
     { label: "Submissions", href: `${base}/submissions`, icon: ClipboardList },
   ];
 }
@@ -66,13 +70,13 @@ export function partnerTabs(orgSlug: string): NavItem[] {
   const base = `/organisations/${orgSlug}`;
   return [
     { label: "Overview", href: base, icon: LayoutDashboard },
-    { label: "Financials", href: `${base}/financials`, icon: Landmark },
-    { label: "Outputs", href: `${base}/outputs`, icon: Target },
-    { label: "Outcomes & Impact", href: `${base}/outcomes-impact`, icon: TrendingUp },
-    { label: "Sustainability & Risk", href: `${base}/sustainability-risk`, icon: ShieldAlert },
-    { label: "SDG Alignment", href: `${base}/sdg-alignment`, icon: Globe2 },
+    { label: sectionTitle("a2"), href: `${base}/financials`, icon: Landmark },
+    { label: sectionTitle("a4"), href: `${base}/outputs`, icon: Target },
+    { label: outcomesAndImpactTitle, href: `${base}/outcomes-impact`, icon: TrendingUp },
+    { label: sectionTitle("a12"), href: `${base}/sustainability-risk`, icon: ShieldAlert },
+    { label: sectionTitle("a14"), href: `${base}/sdg-alignment`, icon: Globe2 },
     { label: "MCA Compliance", href: `${base}/mca-compliance`, icon: FileCheck2 },
-    { label: "Documents", href: `${base}/documents`, icon: FileStack },
+    { label: sectionTitle("a15"), href: `${base}/documents`, icon: FileStack },
   ];
 }
 

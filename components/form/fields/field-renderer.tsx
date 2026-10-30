@@ -37,7 +37,7 @@ export function FieldRenderer({
       helpText={field.helpText}
       required={field.required}
       mcaMandatory={field.mcaMandatory}
-      stacked={field.type === "repeatable" || field.type === "sustainabilityProjects" || field.type === "scalingRecords" || field.type === "convergenceRecords" || field.type === "riskProjects"}
+      stacked={field.id === "remarks" || field.type === "repeatable" || field.type === "sustainabilityProjects" || field.type === "scalingRecords" || field.type === "convergenceRecords" || field.type === "riskProjects"}
     >
       {readOnly ? (
         <p className="flex h-9 items-center text-sm font-semibold tabular-nums text-foreground">{readOnlyDisplay}</p>
@@ -66,7 +66,7 @@ export function FieldRenderer({
       {field.type === "convergenceRecords" && (
         <ConvergenceRecordsField id={field.id} value={(value as ConvergenceRecordValue[]) ?? []} onChange={onChange} />
       )}
-          {field.type === "riskProjects" && <RiskProjectsField id={field.id} value={(value as RiskProjectValue[]) ?? []} onChange={onChange} />}
+          {field.type === "riskProjects" && <RiskProjectsField numberPrefix={numberLabel?.trim().replace(/\.$/, "")} id={field.id} value={(value as RiskProjectValue[]) ?? []} onChange={onChange} />}
         </>
       )}
     </FieldShell>

@@ -30,10 +30,16 @@ export default async function SubmissionsPage() {
         title="Submissions"
         subtitle="Every Annual Report submission within your access scope."
         actions={
+          <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" render={<a href="/app/export/submissions?view=answers" />} nativeButton={false}>
+            <Download className="size-3.5" />
+            Download Answers CSV
+          </Button>
           <Button variant="outline" size="sm" render={<a href="/app/export/submissions" />} nativeButton={false}>
             <Download className="size-3.5" />
-            Export CSV
+            Summary CSV
           </Button>
+          </div>
         }
       />
       <div className="p-6">
@@ -46,6 +52,7 @@ export default async function SubmissionsPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Submitted By</TableHead>
                 <TableHead>Last Updated</TableHead>
+                <TableHead>Answers</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -62,11 +69,12 @@ export default async function SubmissionsPage() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">{s.submittedBy?.name ?? "—"}</TableCell>
                   <TableCell className="text-muted-foreground">{s.updatedAt.toLocaleDateString("en-IN")}</TableCell>
+                  <TableCell><a className="text-primary hover:underline" href={`/app/export/submissions?view=answers&submissionId=${s.id}`}>Download CSV</a></TableCell>
                 </TableRow>
               ))}
               {submissions.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={6} className="text-center text-sm text-muted-foreground">
                     No submissions yet.
                   </TableCell>
                 </TableRow>

@@ -48,7 +48,7 @@ export const MECHANISM_DEFS: MechanismDef[] = [
     fields: [
       { label: "Structure(s) established", type: "textarea" },
       { label: "Number of structures", type: "number" },
-      { label: "Date(s) of establishment", type: "text" },
+      { label: "Date(s) of establishment", type: "date" },
       { label: "Members responsible for functionality", type: "textarea" },
       { label: "Roles and responsibilities transferred", type: "textarea" },
       { label: "Functionality status", type: "select", options: ["Functional", "Partly functional", "Not functional", "Not assessed"] },

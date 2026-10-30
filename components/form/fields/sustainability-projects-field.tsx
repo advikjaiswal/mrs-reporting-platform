@@ -92,6 +92,7 @@ export function SustainabilityProjectsField({
                             key={f.label}
                             id={`${id}-${pi}-m${mi}-${f.label}`}
                             type={f.type}
+                            datePicker={def.name === "Community-owned structures established" && f.label === "Date(s) of establishment"}
                             label={f.label}
                             options={f.options}
                             value={entry.fields[f.label] ?? ""}

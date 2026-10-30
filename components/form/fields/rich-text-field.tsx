@@ -23,8 +23,7 @@ export function RichTextField({ value, onChange, wordLimit, id }: { value: strin
     if (ref.current && ref.current.innerHTML !== value) {
       ref.current.innerHTML = value || "";
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [value, id]);
 
   function exec(command: string, arg?: string) {
     ref.current?.focus();
@@ -83,6 +82,9 @@ export function RichTextField({ value, onChange, wordLimit, id }: { value: strin
       <div
         ref={ref}
         id={id}
+        role="textbox"
+        aria-label={id}
+        aria-multiline="true"
         contentEditable
         suppressContentEditableWarning
         onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)}

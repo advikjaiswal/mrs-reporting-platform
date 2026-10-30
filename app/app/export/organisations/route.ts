@@ -1,10 +1,29 @@
 import { requireSessionOrThrow } from "@/lib/authz/session";
 import { getScopedOrgSummaries } from "@/lib/data/organisations";
+import { tierForGrant } from "@/lib/data/tier";
 import { toCsv, csvResponse } from "@/lib/csv";
+import type { ThematicArea } from "@/types";
 
-export async function GET() {
+/**
+ * Honors the same theme/tier/orgs filters as the Portfolio dashboard (checklist §6 follow-up:
+ * "compile the data from one or more organisations and be able to download the same for
+ * further analysis") — a download from a filtered dashboard view matches exactly what's on screen.
+ */
+export async function GET(request: Request) {
   const session = await requireSessionOrThrow();
-  const summaries = await getScopedOrgSummaries(session.user);
+  const params = new URL(request.url).searchParams;
+  const theme = params.get("theme");
+  const tier = params.get("tier");
+  const orgsParam = params.get("orgs");
+  const selectedSlugs = orgsParam ? new Set(orgsParam.split(",")) : null;
+
+  const allSummaries = await getScopedOrgSummaries(session.user);
+  const summaries = allSummaries.filter(
+    (s) =>
+      (!theme || s.org.thematicAreas.includes(theme as ThematicArea)) &&
+      (!tier || tierForGrant(s.org.grant.cumulativeReceived) === tier) &&
+      (!selectedSlugs || selectedSlugs.has(s.org.slug))
+  );
 
   const csv = toCsv(
     summaries.map(({ org }) => ({

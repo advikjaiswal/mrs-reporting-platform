@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Star } from "lucide-react";
 
 export function FieldShell({
   label,
@@ -26,10 +25,10 @@ export function FieldShell({
     >
       <div>
         <label className="flex items-start gap-1.5 text-sm font-medium text-foreground">
-          {mcaMandatory && <Star className="mt-0.5 size-3 shrink-0 fill-[#9c6b25] text-[#9c6b25]" />}
           {label}
-          {required && <span className="text-destructive">*</span>}
+          {required && <span className="text-destructive" title="Required field" aria-label="Required field">*</span>}
         </label>
+        {mcaMandatory && <span className="mt-1 inline-block rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-900">MCA reporting</span>}
         {helpText && <p className="mt-1 text-xs text-muted-foreground">{helpText}</p>}
       </div>
       <div>{children}</div>

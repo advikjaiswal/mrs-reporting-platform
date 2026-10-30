@@ -7,7 +7,7 @@ import { DropdownField } from "./select-field";
 import { RichTextField } from "./rich-text-field";
 import { RISK_PROMPTS, S12_WORD_LIMIT, emptyRiskProject, type RiskProjectValue, type RiskRow } from "@/lib/section12-config";
 
-export function RiskProjectsField({ id, value, onChange }: { id: string; value: RiskProjectValue[]; onChange: (v: RiskProjectValue[]) => void }) {
+export function RiskProjectsField({ id, value, onChange, numberPrefix = "12e" }: { numberPrefix?: string; id: string; value: RiskProjectValue[]; onChange: (v: RiskProjectValue[]) => void }) {
   const projects = value.length > 0 ? value : [emptyRiskProject()];
 
   function update(i: number, patch: Partial<RiskProjectValue>) {
@@ -34,7 +34,7 @@ export function RiskProjectsField({ id, value, onChange }: { id: string; value: 
 
           <div className="mb-4">
             <label htmlFor={`${id}-${pi}-project`} className="mb-1 block text-xs font-medium text-foreground">
-              Which project / intervention does this risk assessment relate to?
+              {numberPrefix}.{pi + 1}. Which project / intervention does this risk assessment relate to?
             </label>
             <Input id={`${id}-${pi}-project`} value={project.project} onChange={(e) => update(pi, { project: e.target.value })} />
           </div>
@@ -44,26 +44,26 @@ export function RiskProjectsField({ id, value, onChange }: { id: string; value: 
               const row = project.rows[ri];
               return (
                 <div key={ri} className="rounded-md border border-border/70 bg-muted/20 p-3">
-                  <p className="mb-3 text-sm font-medium text-foreground">{prompt}</p>
+                  <p className="mb-3 text-sm font-medium text-foreground">{numberPrefix}.{pi + 1}.{ri + 1}. {prompt}</p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-foreground">Risk faced</label>
+                      <label className="mb-1 block text-xs font-medium text-foreground">{numberPrefix}.{pi + 1}.{ri + 1}a. Risk faced</label>
                       <RichTextField id={`${id}-${pi}-r${ri}-faced`} value={row.faced} onChange={(v) => updateRow(pi, ri, { faced: v })} wordLimit={S12_WORD_LIMIT} />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-foreground">Mitigation strategy applied / to be applied</label>
+                      <label className="mb-1 block text-xs font-medium text-foreground">{numberPrefix}.{pi + 1}.{ri + 1}b. Mitigation strategy applied / to be applied</label>
                       <RichTextField id={`${id}-${pi}-r${ri}-mitigation`} value={row.mitigation} onChange={(v) => updateRow(pi, ri, { mitigation: v })} wordLimit={S12_WORD_LIMIT} />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-foreground">Effect on outcomes / impact</label>
+                      <label className="mb-1 block text-xs font-medium text-foreground">{numberPrefix}.{pi + 1}.{ri + 1}c. Effect on outcomes / impact</label>
                       <RichTextField id={`${id}-${pi}-r${ri}-effect`} value={row.effect} onChange={(v) => updateRow(pi, ri, { effect: v })} wordLimit={S12_WORD_LIMIT} />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-foreground">Status</label>
+                      <label className="mb-1 block text-xs font-medium text-foreground">{numberPrefix}.{pi + 1}.{ri + 1}d. Status</label>
                       <DropdownField options={["Resolved", "Active", "Emerging"]} value={row.status} onChange={(v) => updateRow(pi, ri, { status: v })} />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-foreground">Remark / additional information</label>
+                      <label className="mb-1 block text-xs font-medium text-foreground">{numberPrefix}.{pi + 1}.{ri + 1}e. Remark / additional information</label>
                       <RichTextField id={`${id}-${pi}-r${ri}-remark`} value={row.remark} onChange={(v) => updateRow(pi, ri, { remark: v })} wordLimit={S12_WORD_LIMIT} />
                     </div>
                   </div>
@@ -73,7 +73,7 @@ export function RiskProjectsField({ id, value, onChange }: { id: string; value: 
           </div>
 
           <div className="mt-4">
-            <label className="mb-1 block text-xs font-medium text-foreground">Remark / additional information</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{numberPrefix}.{pi + 1}.{RISK_PROMPTS.length + 1}. Remark / additional information</label>
             <RichTextField id={`${id}-${pi}-remark`} value={project.remark} onChange={(v) => update(pi, { remark: v })} wordLimit={S12_WORD_LIMIT} />
           </div>
         </div>
