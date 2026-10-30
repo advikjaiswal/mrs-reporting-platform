@@ -10,6 +10,15 @@ export async function loginAction(_prevState: { error?: string } | undefined, fo
   const password = String(formData.get("password") ?? "");
   const callbackUrl = String(formData.get("callbackUrl") ?? "/app");
 
+  // Checked ahead of signIn() so a locked-out user sees why, instead of the same generic
+  // "Incorrect email or password" they'd get for a simple typo — auth.ts's authorize() still
+  // enforces the lock itself either way; this is purely a clearer message for a real user.
+  const existing = await prisma.user.findUnique({ where: { email }, select: { lockedUntil: true } });
+  if (existing?.lockedUntil && existing.lockedUntil > new Date()) {
+    const minutesLeft = Math.ceil((existing.lockedUntil.getTime() - Date.now()) / 60000);
+    return { error: `Too many failed attempts. Try again in ${minutesLeft} minute${minutesLeft === 1 ? "" : "s"}.` };
+  }
+
   try {
     await signIn("credentials", { email, password, redirectTo: callbackUrl });
   } catch (error) {

@@ -26,12 +26,18 @@ function isFilled(value: unknown): boolean {
   return true;
 }
 
-function computeStatus(section: FormSection, answers: SectionAnswers): SectionStatus {
-  const visibleRequired = section.fields.filter((f) => {
-    if (!f.required) return false;
-    if (f.conditionalOn && answers[f.conditionalOn.fieldId] !== f.conditionalOn.equals) return false;
-    return true;
-  });
+/** A required field that's hidden from this grantee — by conditionalOn or by tierGate — must never
+ *  count toward "incomplete", or a Tier A grantee could be permanently blocked by a field only
+ *  Tier B/C grantees ever see. */
+function isRequiredAndVisible(field: FormSection["fields"][number], answers: SectionAnswers, tier: "A" | "B" | "C"): boolean {
+  if (!field.required) return false;
+  if (field.conditionalOn && answers[field.conditionalOn.fieldId] !== field.conditionalOn.equals) return false;
+  if (field.tierGate && !field.tierGate.includes(tier)) return false;
+  return true;
+}
+
+function computeStatus(section: FormSection, answers: SectionAnswers, tier: "A" | "B" | "C"): SectionStatus {
+  const visibleRequired = section.fields.filter((f) => isRequiredAndVisible(f, answers, tier));
   if (visibleRequired.length === 0) {
     const anyTouched = section.fields.some((f) => isFilled(answers[f.id]));
     return anyTouched ? "Completed" : "Pending";
@@ -100,19 +106,24 @@ export function RealAnnualReportForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answers, locked]);
 
+  const grantReceivedTyped = parseFloat(String((answers.a1 as Record<string, unknown> | undefined)?.cumulativeGrantReceived ?? ""));
+  const tier = tierForGrant(Number.isFinite(grantReceivedTyped) && grantReceivedTyped > 0 ? grantReceivedTyped : fallbackGrantReceived);
+
   const statuses = useMemo(() => {
     const result: Record<string, SectionStatus> = {};
-    for (const s of sections) result[s.id] = computeStatus(s, answers[s.id] ?? {});
+    for (const s of sections) result[s.id] = computeStatus(s, answers[s.id] ?? {}, tier);
     return result;
-  }, [sections, answers]);
-  statusesRef.current = statuses;
+  }, [sections, answers, tier]);
+  // Mutating a ref during render is undefined behavior under React's rules (breaks under
+  // Strict Mode double-invocation / concurrent rendering) — write it in an effect instead.
+  // The autosave effect's own 3000ms debounce means this always commits long before it's read.
+  useEffect(() => {
+    statusesRef.current = statuses;
+  }, [statuses]);
 
   const activeSection = activeId === "guidelines" || activeId === "review" ? undefined : sections.find((s) => s.id === activeId);
   const activeGuidance = guidance.find((g) => g.sectionId === activeId && !g.fieldId);
   const completedCount = Object.values(statuses).filter((s) => s === "Completed").length;
-
-  const grantReceivedTyped = parseFloat(String((answers.a1 as Record<string, unknown> | undefined)?.cumulativeGrantReceived ?? ""));
-  const tier = tierForGrant(Number.isFinite(grantReceivedTyped) && grantReceivedTyped > 0 ? grantReceivedTyped : fallbackGrantReceived);
 
   function handleFieldChange(fieldId: string, value: unknown) {
     if (locked) return;
@@ -227,11 +238,7 @@ export function RealAnnualReportForm({
               <div className="mt-4 divide-y divide-border rounded-lg border border-border">
                 {sections.map((s) => {
                   const sectionAnswers = answers[s.id] ?? {};
-                  const missing = s.fields.filter((f) => {
-                    if (!f.required) return false;
-                    if (f.conditionalOn && sectionAnswers[f.conditionalOn.fieldId] !== f.conditionalOn.equals) return false;
-                    return !isFilled(sectionAnswers[f.id]);
-                  });
+                  const missing = s.fields.filter((f) => isRequiredAndVisible(f, sectionAnswers, tier) && !isFilled(sectionAnswers[f.id]));
                   return (
                     <div key={s.id} className="flex items-start justify-between gap-4 px-4 py-3">
                       <div>
