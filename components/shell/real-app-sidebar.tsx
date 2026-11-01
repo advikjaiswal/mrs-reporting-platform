@@ -24,11 +24,12 @@ interface RealAppSidebarProps {
   role: Role;
   orgSlug?: string;
   userName: string;
+  isOrgAdmin?: boolean;
 }
 
-export function RealAppSidebar({ role, orgSlug, userName }: RealAppSidebarProps) {
+export function RealAppSidebar({ role, orgSlug, userName, isOrgAdmin }: RealAppSidebarProps) {
   const pathname = usePathname();
-  const { main, admin } = navForRole(role, orgSlug);
+  const { main, admin } = navForRole(role, orgSlug, isOrgAdmin);
   const initials = userName
     .split(/\s+/)
     .filter(Boolean)

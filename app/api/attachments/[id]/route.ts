@@ -10,8 +10,9 @@ import { readDocument } from "@/lib/blob";
  * lib/blob.ts for why the underlying store itself isn't private). It re-checks RBAC on
  * every request rather than trusting that whoever has the link is allowed to see it.
  */
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const forceDownload = new URL(request.url).searchParams.get("download") === "1";
 
   let session;
   try {
@@ -30,7 +31,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return new NextResponse(result.stream as unknown as ReadableStream, {
     headers: {
       "Content-Type": attachment.mimeType,
-      "Content-Disposition": `inline; filename="${attachment.filename.replace(/"/g, "")}"`,
+      "Content-Disposition": `${forceDownload ? "attachment" : "inline"}; filename="${attachment.filename.replace(/"/g, "")}"`,
       "Cache-Control": "private, no-store",
     },
   });

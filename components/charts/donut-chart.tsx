@@ -43,6 +43,10 @@ export function DonutChart({ data, centerValue, centerLabel, format, height = 20
               ))}
             </Pie>
             <Tooltip
+              // Pinned to the top-left corner rather than following the cursor — a mouse-
+              // following tooltip on a donut this small tends to land inside the ring's own
+              // hole, directly on top of the center value/label (client-reported overlap).
+              position={{ x: 4, y: 0 }}
               content={({ active, payload }) => {
                 const p = payload?.[0];
                 if (!p) return null;

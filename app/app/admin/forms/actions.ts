@@ -35,6 +35,8 @@ interface EditableQuestion {
   conditionalOn: Prisma.InputJsonValue | undefined;
   columns: Prisma.InputJsonValue | undefined;
   tierGate: Prisma.InputJsonValue | undefined;
+  numberOverride: string | null;
+  consumesLetterSlot: boolean;
 }
 
 interface EditableSection {
@@ -77,6 +79,8 @@ function toEditableSections(current: SchemaVersionWithContent): EditableSection[
       conditionalOn: (q.conditionalOn as Prisma.InputJsonValue | null) ?? undefined,
       columns: (q.columns as Prisma.InputJsonValue | null) ?? undefined,
       tierGate: (q.tierGate as Prisma.InputJsonValue | null) ?? undefined,
+      numberOverride: q.numberOverride,
+      consumesLetterSlot: q.consumesLetterSlot,
     })),
   }));
 }
@@ -139,6 +143,8 @@ async function publishNewVersion(authoredById: string, versionIdToArchive: strin
           conditionalOn: q.conditionalOn,
           columns: q.columns,
           tierGate: q.tierGate,
+          numberOverride: q.numberOverride,
+          consumesLetterSlot: q.consumesLetterSlot,
         })),
       });
     }
@@ -342,6 +348,8 @@ export async function addQuestionAction(currentVersionId: string, sectionCode: s
     conditionalOn: undefined,
     columns: undefined,
     tierGate: undefined,
+    numberOverride: null,
+    consumesLetterSlot: true,
   });
 
   const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);

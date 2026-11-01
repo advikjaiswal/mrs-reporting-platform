@@ -66,17 +66,17 @@ export default async function RealPortfolioPage({ searchParams }: { searchParams
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" render={<a href={`/app/export/organisations${exportQuery ? `?${exportQuery}` : ""}`} />} nativeButton={false}>
               <Download className="size-3.5" />
-              Export CSV (summary)
+              Analytics Summary CSV
             </Button>
             <Button
               variant="outline"
               size="sm"
               render={<a href={`/app/export/submissions?view=answers${orgs ? `&orgs=${orgs}` : ""}`} />}
               nativeButton={false}
-              title="Every answer submitted by the organisation(s) selected in the filter above, compiled into one CSV"
+              title="One row per organisation, one column per question — every answer submitted by the organisation(s) selected in the filter above"
             >
               <Download className="size-3.5" />
-              Export Submitted Data
+              Full Answers CSV
             </Button>
           </div>
         }

@@ -51,6 +51,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           role: user.role,
           organisationId: user.organisationId,
           thematicAreas: user.thematicAreas,
+          isOrgAdmin: user.isOrgAdmin,
         };
       },
     }),

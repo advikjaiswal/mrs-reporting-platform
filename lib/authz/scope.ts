@@ -70,3 +70,13 @@ export function isViewOnly(user: AppUser): boolean {
 export function isSuperAdmin(user: AppUser): boolean {
   return user.role === "SUPER_ADMIN";
 }
+
+/**
+ * User profile management #1 — can this user create/edit/deactivate PARTNER_ORG accounts
+ * within `orgId`? Super Admin retains overall control everywhere; an org-admin-flagged
+ * PARTNER_ORG user may only manage accounts within their OWN organisation, never another.
+ */
+export function canManageOrgUsers(user: AppUser, orgId: string): boolean {
+  if (user.role === "SUPER_ADMIN") return true;
+  return user.role === "PARTNER_ORG" && user.isOrgAdmin && user.organisationId === orgId;
+}

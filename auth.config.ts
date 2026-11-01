@@ -23,6 +23,7 @@ export const authConfig = {
         token.role = user.role as Role;
         token.organisationId = (user as { organisationId: string | null }).organisationId;
         token.thematicAreas = (user as { thematicAreas: ThematicArea[] }).thematicAreas;
+        token.isOrgAdmin = (user as { isOrgAdmin: boolean }).isOrgAdmin;
       }
       return token;
     },
@@ -32,6 +33,7 @@ export const authConfig = {
         session.user.role = token.role as Role;
         session.user.organisationId = token.organisationId as string | null;
         session.user.thematicAreas = (token.thematicAreas as ThematicArea[]) ?? [];
+        session.user.isOrgAdmin = Boolean(token.isOrgAdmin);
       }
       return session;
     },

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileEdit, Users, Target, TrendingUp, IndianRupee } from "lucide-react";
+import { FileEdit, Users, Target, TrendingUp, IndianRupee, FolderKanban, Download } from "lucide-react";
+import { prisma } from "@/lib/db/client";
 import { Topbar } from "@/components/shell/topbar";
 import { KpiRow } from "@/components/dashboard/kpi-row";
 import { KpiStatCard } from "@/components/dashboard/kpi-stat-card";
@@ -34,16 +35,32 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
   const charts = getOrgChartData(summary);
   const hasImpact = charts && charts.impactByLevel.some((l) => l.observed > 0 || l.anticipated > 0);
 
+  // Checklist follow-up #4 — "the number of projects, whether ongoing or completed, does
+  // not show" on the org dashboard (the Portfolio page already had this; this page didn't).
+  const [totalProgrammes, ongoingProgrammes, completedProgrammes] = await Promise.all([
+    prisma.programme.count({ where: { organisationId: org.id } }),
+    prisma.programme.count({ where: { organisationId: org.id, status: { in: ["ONGOING", "EXTENDED"] } } }),
+    prisma.programme.count({ where: { organisationId: org.id, status: "COMPLETED" } }),
+  ]);
+
   return (
     <>
       <Topbar
         title={org.name}
         subtitle={`${org.orgType} · ${org.states.join(", ")} · ${org.reportingYear}`}
         actions={
-          <Button render={<Link href={`/app/report/${org.slug}`} />} nativeButton={false}>
-            <FileEdit className="size-3.5" />
-            {canEdit ? "Open Annual Report" : "View Annual Report"}
-          </Button>
+          <div className="flex items-center gap-2">
+            {submission && (
+              <Button variant="outline" render={<a href={`/api/submissions/${submission.id}/pdf`} />} nativeButton={false} title="Download the complete submitted report as a PDF">
+                <Download className="size-3.5" />
+                Download Full Report (PDF)
+              </Button>
+            )}
+            <Button render={<Link href={`/app/report/${org.slug}`} />} nativeButton={false}>
+              <FileEdit className="size-3.5" />
+              {canEdit ? "Open Annual Report" : "View Annual Report"}
+            </Button>
+          </div>
         }
       />
       <div className="space-y-5 p-6">
@@ -52,7 +69,14 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
           <span className="text-xs text-muted-foreground">for {org.reportingYear}</span>
         </div>
 
-        <KpiRow className="xl:grid-cols-4">
+        <KpiRow className="xl:grid-cols-5">
+          <KpiStatCard
+            icon={FolderKanban}
+            label="Programmes / Projects"
+            value={String(totalProgrammes)}
+            subStat={`${ongoingProgrammes} ongoing · ${completedProgrammes} completed`}
+            color={ICON_ACCENTS[4]}
+          />
           <KpiStatCard icon={IndianRupee} label="Grant Received" value={formatCr(org.grant.cumulativeReceived)} color={ICON_ACCENTS[0]} />
           <KpiStatCard icon={Users} label="Direct Beneficiaries" value={formatIndianNumber(org.beneficiaries.direct)} subStat={`${formatIndianNumber(org.beneficiaries.indirect)} indirect`} color={ICON_ACCENTS[1]} />
           <KpiStatCard icon={Target} label="Output Achievement" value={formatPercent(org.achievement.outputPct)} color={ICON_ACCENTS[2]} />

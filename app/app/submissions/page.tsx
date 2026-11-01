@@ -33,11 +33,11 @@ export default async function SubmissionsPage() {
           <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" render={<a href="/app/export/submissions?view=answers" />} nativeButton={false}>
             <Download className="size-3.5" />
-            Download Answers CSV
+            Download Full Answers CSV
           </Button>
-          <Button variant="outline" size="sm" render={<a href="/app/export/submissions" />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<a href="/app/export/organisations" />} nativeButton={false}>
             <Download className="size-3.5" />
-            Summary CSV
+            Analytics Summary CSV
           </Button>
           </div>
         }
@@ -52,7 +52,7 @@ export default async function SubmissionsPage() {
                 <TableHead>Status</TableHead>
                 <TableHead>Submitted By</TableHead>
                 <TableHead>Last Updated</TableHead>
-                <TableHead>Answers</TableHead>
+                <TableHead>Export</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -69,7 +69,14 @@ export default async function SubmissionsPage() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">{s.submittedBy?.name ?? "—"}</TableCell>
                   <TableCell className="text-muted-foreground">{s.updatedAt.toLocaleDateString("en-IN")}</TableCell>
-                  <TableCell><a className="text-primary hover:underline" href={`/app/export/submissions?view=answers&submissionId=${s.id}`}>Download CSV</a></TableCell>
+                  <TableCell className="space-x-2 whitespace-nowrap">
+                    <a className="text-primary hover:underline" href={`/app/export/submissions?view=answers&submissionId=${s.id}`}>
+                      CSV
+                    </a>
+                    <a className="text-primary hover:underline" href={`/api/submissions/${s.id}/pdf`}>
+                      PDF
+                    </a>
+                  </TableCell>
                 </TableRow>
               ))}
               {submissions.length === 0 && (

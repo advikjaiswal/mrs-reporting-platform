@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { prisma } from "@/lib/db/client";
 import { ROLE_LABEL } from "@/components/shell/real-nav-config";
-import { createUserAction, toggleUserActiveAction, verifyOrgAction } from "../actions";
+import { createUserAction, toggleUserActiveAction, toggleUserOrgAdminAction, verifyOrgAction } from "../actions";
 import { THEMATIC_TO_DISPLAY } from "@/lib/data/thematic";
 
 const THEMATIC_OPTIONS: { value: keyof typeof THEMATIC_TO_DISPLAY; label: string }[] = [
@@ -79,6 +79,12 @@ export default async function UsersAdminPage() {
                 ))}
               </div>
             </div>
+            <div className="flex flex-col justify-end gap-1.5">
+              <label className="flex items-center gap-1.5 pb-2 text-sm">
+                <input type="checkbox" name="isOrgAdmin" className="size-3.5" />
+                Org Admin (Partner Org only — can manage their org&apos;s own users)
+              </label>
+            </div>
             <div className="sm:col-span-2 lg:col-span-3">
               <Button type="submit">Create user</Button>
             </div>
@@ -138,14 +144,26 @@ export default async function UsersAdminPage() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {u.organisation?.name ?? (u.thematicAreas.length > 0 ? u.thematicAreas.map((t) => THEMATIC_TO_DISPLAY[t]).join(", ") : "—")}
+                    {u.role === "PARTNER_ORG" && u.isOrgAdmin && (
+                      <Badge variant="outline" className="ml-1.5 text-[10px] text-[#0ca30c]">
+                        Org Admin
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className={u.active ? "text-[#0ca30c]" : "text-muted-foreground"}>
                       {u.active ? "Active" : "Deactivated"}
                     </Badge>
                   </TableCell>
-                  <TableCell>
-                    <form action={toggleUserActiveAction.bind(null, u.id, !u.active)}>
+                  <TableCell className="space-x-1.5 whitespace-nowrap">
+                    {u.role === "PARTNER_ORG" && (
+                      <form action={toggleUserOrgAdminAction.bind(null, u.id, !u.isOrgAdmin)} className="inline">
+                        <Button size="sm" variant="outline" type="submit">
+                          {u.isOrgAdmin ? "Revoke Org Admin" : "Make Org Admin"}
+                        </Button>
+                      </form>
+                    )}
+                    <form action={toggleUserActiveAction.bind(null, u.id, !u.active)} className="inline">
                       <Button size="sm" variant="outline" type="submit" disabled={u.id === session.user.id}>
                         {u.active ? "Deactivate" : "Reactivate"}
                       </Button>

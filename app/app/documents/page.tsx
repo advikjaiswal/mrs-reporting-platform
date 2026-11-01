@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { FileText, Download, HardDrive, Files } from "lucide-react";
+import { FileText, HardDrive, Files } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { KpiRow } from "@/components/dashboard/kpi-row";
 import { KpiStatCard } from "@/components/dashboard/kpi-stat-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { AttachmentActions } from "@/components/dashboard/attachment-actions";
 import { ICON_ACCENTS } from "@/lib/chart-colors";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { getScopedAttachments } from "@/lib/data/documents";
@@ -52,9 +53,11 @@ export default async function DocumentsLibraryPage() {
             <TableBody>
               {attachments.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="flex max-w-64 items-center gap-2">
-                    <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate font-medium">{a.filename}</span>
+                  <TableCell className="max-w-xs">
+                    <div className="flex items-start gap-2">
+                      <FileText className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="break-words font-medium">{a.filename}</span>
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Link href={`/app/organisations/${a.organisation.slug}`} className="text-primary hover:underline">
@@ -71,10 +74,7 @@ export default async function DocumentsLibraryPage() {
                   <TableCell className="whitespace-nowrap text-muted-foreground">{a.uploadedAt.toLocaleDateString("en-IN")}</TableCell>
                   <TableCell className="text-muted-foreground">{formatSize(a.sizeBytes)}</TableCell>
                   <TableCell>
-                    <a href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                      <Download className="size-3.5" />
-                      View
-                    </a>
+                    <AttachmentActions id={a.id} filename={a.filename} mimeType={a.mimeType} />
                   </TableCell>
                 </TableRow>
               ))}

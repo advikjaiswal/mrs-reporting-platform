@@ -19,9 +19,12 @@ interface RepeatableRowsFieldProps {
   onChange: (rows: RowData[]) => void;
   id: string;
   label: string;
+  /** Per-row, per-column evidence uploads (checklist "where to access links" fix) — keyed by
+   *  row index + column id so each cell's Attachment is distinguishable in the Documents list. */
+  onFileUpload?: (rowIndex: number, colId: string, file: File) => Promise<string>;
 }
 
-function RowsTable({ columns, rows, onChange, id }: Omit<RepeatableRowsFieldProps, "label">) {
+function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<RepeatableRowsFieldProps, "label">) {
   function updateCell(rowIndex: number, colId: string, value: string) {
     const next = rows.map((r, i) => (i === rowIndex ? { ...r, [colId]: value } : r));
     onChange(next);
@@ -59,9 +62,24 @@ function RowsTable({ columns, rows, onChange, id }: Omit<RepeatableRowsFieldProp
                       ₹{((parseFloat(row.budgeted) || 0) - (parseFloat(row.actual) || 0)).toLocaleString("en-IN")}
                     </span>
                   ) : c.type === "evidence" ? (
-                    <EvidenceCell id={`${id}-${i}-${c.id}`} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />
+                    <EvidenceCell
+                      id={`${id}-${i}-${c.id}`}
+                      value={row[c.id] ?? ""}
+                      onChange={(v) => updateCell(i, c.id, v)}
+                      onUpload={onFileUpload ? (file) => onFileUpload(i, c.id, file) : undefined}
+                    />
                   ) : c.type === "dropdown" && c.options ? (
-                    <DropdownField options={c.options} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />
+                    <div className="space-y-1">
+                      <DropdownField options={c.options} value={row[c.id] ?? ""} onChange={(v) => updateCell(i, c.id, v)} />
+                      {c.otherTrigger?.includes(row[c.id] ?? "") && (
+                        <Input
+                          placeholder="Please specify"
+                          value={row[`${c.id}Other`] ?? ""}
+                          onChange={(e) => updateCell(i, `${c.id}Other`, e.target.value)}
+                          className="h-8"
+                        />
+                      )}
+                    </div>
                   ) : c.type === "checkbox" ? (
                     <CheckboxField id={`${id}-${i}-${c.id}`} checked={row[c.id] === "true"} onChange={(v) => updateCell(i, c.id, String(v))} />
                   ) : (
@@ -100,7 +118,7 @@ function RowsTable({ columns, rows, onChange, id }: Omit<RepeatableRowsFieldProp
   );
 }
 
-export function RepeatableRowsField({ columns, rows, onChange, id, label }: RepeatableRowsFieldProps) {
+export function RepeatableRowsField({ columns, rows, onChange, id, label, onFileUpload }: RepeatableRowsFieldProps) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -111,14 +129,14 @@ export function RepeatableRowsField({ columns, rows, onChange, id, label }: Repe
           Expand table
         </Button>
       </div>
-      <RowsTable columns={columns} rows={rows} onChange={onChange} id={id} />
+      <RowsTable columns={columns} rows={rows} onChange={onChange} id={id} onFileUpload={onFileUpload} />
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent className="flex max-h-[90vh] w-full max-w-[96vw] flex-col sm:max-w-[96vw]">
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-auto">
-            <RowsTable columns={columns} rows={rows} onChange={onChange} id={`${id}-expanded`} />
+            <RowsTable columns={columns} rows={rows} onChange={onChange} id={`${id}-expanded`} onFileUpload={onFileUpload} />
           </div>
         </DialogContent>
       </Dialog>

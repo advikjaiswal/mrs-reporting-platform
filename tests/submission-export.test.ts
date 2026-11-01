@@ -1,32 +1,70 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { submissionAnswerRows } from '../lib/submission-export';
+import { wideColumnsForSchema, submissionToWideRow } from '../lib/submission-export';
+
+const schemaVersion = {
+  version: '1.2',
+  sections: [
+    {
+      code: '13',
+      title: 'Original section title',
+      questions: [
+        { fieldKey: 'remarks', label: 'Original question label', numberOverride: null },
+        { fieldKey: 'missing', label: 'Unanswered', numberOverride: null },
+      ],
+    },
+    {
+      code: '1',
+      title: 'Grantee Details',
+      questions: [
+        { fieldKey: 'grantYear', label: 'Financial year for assessment', numberOverride: '1l.1' },
+        { fieldKey: 'grantAgreementYear', label: 'Which year', numberOverride: '1l.2' },
+      ],
+    },
+  ],
+};
 
 const submission = {
-  id: 's1', status: 'SUBMITTED', submittedAt: new Date('2026-10-26T12:00:00Z'), updatedAt: new Date('2026-10-26T12:00:00Z'),
-  organisation: { name: 'Test Partner', slug: 'test-partner' }, reportingPeriod: { label: 'FY 2025–26' },
-  schemaVersion: { version: '1.2', sections: [{ code: '13', title: 'Original section title', questions: [{ fieldKey: 'remarks', label: 'Original question label' }, { fieldKey: 'missing', label: 'Unanswered' }] }] },
-  answers: { a13: { remarks: '<p>Section 13 only</p>', table: [{ amount: 0, confirmed: false }, { amount: 12 }] }, a14: { remarks: 'Separate note' }, a12: { projects: [{ fields: { 'Date(s) of establishment': '05/01/2026' } }] } },
+  id: 's1',
+  status: 'SUBMITTED',
+  submittedAt: new Date('2026-10-26T12:00:00Z'),
+  updatedAt: new Date('2026-10-26T12:00:00Z'),
+  organisation: { name: 'Test Partner', slug: 'test-partner' },
+  reportingPeriod: { label: 'FY 2025–26' },
+  submittedBy: { name: 'Jane Doe' },
+  schemaVersion: schemaVersion as never,
+  answers: {
+    a13: { remarks: '<p>Section 13 only</p>' },
+    a1: { grantYear: [{ amount: 0, confirmed: false }, { amount: 12 }], grantAgreementYear: 'Year 2', cumulativeGrantReceived: '150000000' },
+  },
 };
-test('exports every nested answer without merging remarks or losing zero and false', () => {
-  const rows = submissionAnswerRows(submission);
-  assert.equal(rows.find(r => r.answerPath === '/a13/remarks')?.answer, 'Section 13 only');
-  assert.equal(rows.find(r => r.answerPath === '/a14/remarks')?.answer, 'Separate note');
-  assert.equal(rows.find(r => r.answerPath === '/a13/table/0/amount')?.answer, 0);
-  assert.equal(rows.find(r => r.answerPath === '/a13/table/0/confirmed')?.answer, 'false');
-  assert.equal(rows.find(r => r.answerPath.endsWith('/Date(s) of establishment'))?.answer, '05/01/2026');
+
+test('one row per submission, with a column per question using the live form\'s own numbering', () => {
+  const columns = wideColumnsForSchema(schemaVersion as never);
+  assert.ok(columns.some((c) => c.label === '13a. Original question label'));
+  assert.ok(columns.some((c) => c.label === '13b. Unanswered'));
+  assert.ok(columns.some((c) => c.label === '1l.1. Financial year for assessment'));
+  assert.ok(columns.some((c) => c.label === '1l.2. Which year'));
 });
-test('uses the pinned schema labels, keeps original rich text, and includes unanswered questions', () => {
-  const rows = submissionAnswerRows(submission);
-  const remark = rows.find(r => r.answerPath === '/a13/remarks')!;
-  assert.equal(remark.section, 'Original section title');
-  assert.equal(remark.question, 'Original question label');
-  assert.equal(remark.schemaVersion, '1.2');
-  assert.equal(remark.rawValue, JSON.stringify('<p>Section 13 only</p>'));
-  assert.equal(rows.find(r => r.answerPath === '/a13/missing')?.answer, '');
+
+test('flattens nested/rich-text answers, preserves zero and false, and leaves unanswered questions blank', () => {
+  const row = submissionToWideRow(submission as never, 'https://example.com');
+  assert.equal(row['a13.remarks'], 'Section 13 only');
+  assert.ok(row['a1.grantYear'].includes('amount: 0'));
+  assert.ok(row['a1.grantYear'].includes('confirmed: false'));
+  assert.equal(row['a13.missing'], '');
 });
-test('preserves empty arrays and escapes JSON pointer property names', () => {
-  const rows = submissionAnswerRows({ ...submission, answers: { a13: { 'x/y~z': [], remarks: null } } });
-  assert.equal(rows.find(r => r.answerPath === '/a13/x~1y~0z')?.rawValue, '[]');
-  assert.equal(rows.find(r => r.answerPath === '/a13/remarks')?.rawValue, 'null');
+
+test('computes Tier from the cumulative grant received, and carries fixed metadata columns', () => {
+  const row = submissionToWideRow(submission as never, 'https://example.com');
+  assert.equal(row.tier, 'C'); // ₹15cr > ₹5cr
+  assert.equal(row.organisation, 'Test Partner');
+  assert.equal(row.submittedBy, 'Jane Doe');
+  assert.equal(row.schemaVersion, '1.2');
+});
+
+test('turns a stored /api/attachments path into an absolute, clickable URL', () => {
+  const withFile = { ...submission, answers: { ...submission.answers, a1: { ...submission.answers.a1, grantAgreementYear: '/api/attachments/abc123' } } };
+  const row = submissionToWideRow(withFile as never, 'https://example.com');
+  assert.equal(row['a1.grantAgreementYear'], 'https://example.com/api/attachments/abc123');
 });

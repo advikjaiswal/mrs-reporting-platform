@@ -79,6 +79,11 @@ model User {
   organisationId String?
   thematicAreas  ThematicArea[] // VIC Admin's assigned bucket(s); configurable per §4.2
   active         Boolean        @default(true)
+  // User profile management #1 — a PARTNER_ORG user flagged isOrgAdmin can create/manage
+  // other PARTNER_ORG users within their OWN organisation (lib/authz/scope.ts's
+  // canManageOrgUsers), without needing Super Admin involvement. Meaningless for any
+  // other role (Super Admin already has full control; VIC/ZBL/RMF have no org to scope to).
+  isOrgAdmin     Boolean        @default(false)
   // Checklist §7 "OWASP Top 10 review" — basic brute-force lockout, stored on the
   // row (not in-memory) so it holds up across Vercel's multiple serverless instances.
   failedLoginAttempts Int       @default(0)
@@ -195,6 +200,8 @@ model FormQuestionDef {
   conditionalOn Json? // { fieldId, equals }
   columns       Json? // FormFieldColumn[] for repeatable tables
   tierGate      Json? // ("A"|"B"|"C")[] — checklist §1, grantee-tier conditional visibility
+  numberOverride String? // explicit "1l.1"-style sub-number, overriding the computed letter
+  consumesLetterSlot Boolean @default(true) // see types/form.ts FormField.consumesLetterSlot
 
   @@unique([sectionId, fieldKey])
 }

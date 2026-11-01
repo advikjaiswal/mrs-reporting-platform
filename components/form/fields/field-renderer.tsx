@@ -57,7 +57,14 @@ export function FieldRenderer({
         <FileUploadField id={field.id} value={(value as string) ?? ""} onChange={onChange} onUpload={onFileUpload} />
       )}
       {field.type === "repeatable" && field.columns && (
-        <RepeatableRowsField id={field.id} label={`${numberLabel ?? ""}${field.label}`} columns={field.columns} rows={(value as Record<string, string>[]) ?? []} onChange={onChange} />
+        <RepeatableRowsField
+          id={field.id}
+          label={`${numberLabel ?? ""}${field.label}`}
+          columns={field.columns}
+          rows={(value as Record<string, string>[]) ?? []}
+          onChange={onChange}
+          onFileUpload={onFileUpload ? (rowIndex, colId, file) => onFileUpload(file) : undefined}
+        />
       )}
       {field.type === "sustainabilityProjects" && (
         <SustainabilityProjectsField id={field.id} value={(value as SustainabilityProjectValue[]) ?? []} onChange={onChange} />

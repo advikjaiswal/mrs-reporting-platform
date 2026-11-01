@@ -23,13 +23,22 @@ export async function createUserAction(formData: FormData) {
   const organisationId = formData.get("organisationId") ? String(formData.get("organisationId")) : null;
   const thematicAreas = formData.getAll("thematicAreas") as ThematicArea[];
   const password = String(formData.get("password"));
+  const isOrgAdmin = formData.get("isOrgAdmin") === "on";
 
   if (!email || !name || !role || !password) throw new Error("Missing required fields.");
   if (role === "PARTNER_ORG" && !organisationId) throw new Error("Partner Organisation users must be linked to an organisation.");
 
   const passwordHash = await bcrypt.hash(password, 10);
   const user = await prisma.user.create({
-    data: { email, name, role, passwordHash, organisationId: role === "PARTNER_ORG" ? organisationId : null, thematicAreas: role === "VIC_ADMIN" ? thematicAreas : [] },
+    data: {
+      email,
+      name,
+      role,
+      passwordHash,
+      organisationId: role === "PARTNER_ORG" ? organisationId : null,
+      thematicAreas: role === "VIC_ADMIN" ? thematicAreas : [],
+      isOrgAdmin: role === "PARTNER_ORG" && isOrgAdmin,
+    },
   });
 
   await logAudit({ actorId: session.user.id, action: "USER_CREATE", entityType: "User", entityId: user.id, after: { email, name, role } });
@@ -40,6 +49,15 @@ export async function toggleUserActiveAction(userId: string, active: boolean) {
   const session = await requireSuperAdmin();
   await prisma.user.update({ where: { id: userId }, data: { active } });
   await logAudit({ actorId: session.user.id, action: "USER_DEACTIVATE", entityType: "User", entityId: userId, after: { active } });
+  revalidatePath("/app/admin/users");
+}
+
+/** Super Admin retains overall control — can grant/revoke a Partner Org user's ability to
+ *  manage their own organisation's team, independently of that org's own admins. */
+export async function toggleUserOrgAdminAction(userId: string, isOrgAdmin: boolean) {
+  const session = await requireSuperAdmin();
+  await prisma.user.update({ where: { id: userId }, data: { isOrgAdmin } });
+  await logAudit({ actorId: session.user.id, action: "USER_CREATE", entityType: "User", entityId: userId, after: { isOrgAdmin } });
   revalidatePath("/app/admin/users");
 }
 

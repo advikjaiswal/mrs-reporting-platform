@@ -46,6 +46,38 @@ export function mcaCompletion(
   return { total: mandatory.length, filled, pct: Math.round((filled / mandatory.length) * 100) };
 }
 
+/**
+ * Section-wise completion, mirroring real-annual-report-form.tsx's own client-side
+ * computeStatus()/isRequiredAndVisible() logic server-side (for the Analytics Summary CSV —
+ * "organisation-wise completion status, section-wise progress"), tier- and conditional-aware
+ * so a hidden required field never counts as missing.
+ */
+export function sectionCompletionSummary(
+  schema: { sections: { code: string; questions: { fieldKey: string; required: boolean; conditionalOn: unknown; tierGate: unknown }[] }[] },
+  answers: Record<string, Record<string, unknown>>,
+  tier: "A" | "B" | "C"
+): { totalSections: number; completedSections: number; pct: number } {
+  let completedSections = 0;
+  for (const section of schema.sections) {
+    const sectionAnswers = answers[sectionKeyFromCode(section.code)] ?? {};
+    const visibleRequired = section.questions.filter((q) => {
+      if (!q.required) return false;
+      const cond = q.conditionalOn as { fieldId: string; equals: string } | null;
+      if (cond && sectionAnswers[cond.fieldId] !== cond.equals) return false;
+      const gate = q.tierGate as ("A" | "B" | "C")[] | null;
+      if (gate && !gate.includes(tier)) return false;
+      return true;
+    });
+    if (visibleRequired.length === 0) {
+      if (section.questions.some((q) => !isEmpty(sectionAnswers[q.fieldKey]))) completedSections++;
+    } else if (visibleRequired.every((q) => !isEmpty(sectionAnswers[q.fieldKey]))) {
+      completedSections++;
+    }
+  }
+  const totalSections = schema.sections.length;
+  return { totalSections, completedSections, pct: totalSections > 0 ? Math.round((completedSections / totalSections) * 100) : 0 };
+}
+
 type SchemaVersionWithContent = NonNullable<Awaited<ReturnType<typeof getActiveSchemaVersion>>>;
 
 /** DB-backed schema version -> the exact FormSection[]/FormGuidanceEntry[] shape the existing form UI components already consume. */
@@ -71,6 +103,8 @@ export function toFormSections(schema: SchemaVersionWithContent): FormSection[] 
       columns: (q.columns as unknown as FormFieldColumn[] | null) ?? undefined,
       conditionalOn: (q.conditionalOn as { fieldId: string; equals: string } | null) ?? undefined,
       tierGate: (q.tierGate as ("A" | "B" | "C")[] | null) ?? undefined,
+      numberOverride: q.numberOverride ?? undefined,
+      consumesLetterSlot: q.consumesLetterSlot,
     })),
   }));
 }

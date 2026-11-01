@@ -1,13 +1,17 @@
 import { requireSessionOrThrow } from "@/lib/authz/session";
 import { getScopedOrgSummaries } from "@/lib/data/organisations";
 import { tierForGrant } from "@/lib/data/tier";
+import { getSchemaVersionById, mcaCompletion, sectionCompletionSummary } from "@/lib/data/forms";
 import { toCsv, csvResponse } from "@/lib/csv";
 import type { ThematicArea } from "@/types";
 
 /**
- * Honors the same theme/tier/orgs filters as the Portfolio dashboard (checklist §6 follow-up:
- * "compile the data from one or more organisations and be able to download the same for
- * further analysis") — a download from a filtered dashboard view matches exactly what's on screen.
+ * The Analytics Summary CSV — checklist "Summary CSV" fix. The old default export here just
+ * re-dumped the Submissions tab's own on-screen columns; this instead gives organisation-wise
+ * completion status and section-wise progress, which is what the client asked for as
+ * "additional analytical value" distinct from both the raw Submissions list and the
+ * per-question wide-format Answers export. Honors the same theme/tier/orgs dashboard filters
+ * so a download always matches exactly what's on screen.
  */
 export async function GET(request: Request) {
   const session = await requireSessionOrThrow();
@@ -25,34 +29,60 @@ export async function GET(request: Request) {
       (!selectedSlugs || selectedSlugs.has(s.org.slug))
   );
 
-  const csv = toCsv(
-    summaries.map(({ org }) => ({
-      name: org.name,
-      orgType: org.orgType,
-      thematicAreas: org.thematicAreas.join("; "),
-      states: org.states.join("; "),
-      submissionStatus: org.submissionStatus,
-      grantReceivedCr: (org.grant.cumulativeReceived / 1_00_00_000).toFixed(2),
-      expenditureCr: (org.grant.cumulativeExpenditure / 1_00_00_000).toFixed(2),
-      directBeneficiaries: org.beneficiaries.direct,
-      indirectBeneficiaries: org.beneficiaries.indirect,
-      outputAchievementPct: org.achievement.outputPct,
-      outcomeAchievementPct: org.achievement.outcomePct,
-    })),
-    [
-      { key: "name", label: "Organisation" },
-      { key: "orgType", label: "Type" },
-      { key: "thematicAreas", label: "Thematic Area(s)" },
-      { key: "states", label: "States" },
-      { key: "submissionStatus", label: "Submission Status" },
-      { key: "grantReceivedCr", label: "Grant Received (Cr)" },
-      { key: "expenditureCr", label: "Expenditure (Cr)" },
-      { key: "directBeneficiaries", label: "Direct Beneficiaries" },
-      { key: "indirectBeneficiaries", label: "Indirect Beneficiaries" },
-      { key: "outputAchievementPct", label: "Output Achievement %" },
-      { key: "outcomeAchievementPct", label: "Outcome Achievement %" },
-    ]
+  const schemaCache = new Map<string, Awaited<ReturnType<typeof getSchemaVersionById>>>();
+  async function schemaFor(id: string) {
+    if (!schemaCache.has(id)) schemaCache.set(id, await getSchemaVersionById(id));
+    return schemaCache.get(id);
+  }
+
+  const rows = await Promise.all(
+    summaries.map(async ({ org, submission }) => {
+      const grantTier = tierForGrant(org.grant.cumulativeReceived);
+      let sections = { totalSections: 0, completedSections: 0, pct: 0 };
+      let mca = { total: 0, filled: 0, pct: 0 };
+      if (submission) {
+        const schema = await schemaFor(submission.schemaVersionId);
+        const answers = submission.answers as Record<string, Record<string, unknown>>;
+        if (schema) {
+          sections = sectionCompletionSummary(schema, answers, grantTier);
+          mca = mcaCompletion(schema, answers);
+        }
+      }
+      return {
+        name: org.name,
+        orgType: org.orgType,
+        thematicAreas: org.thematicAreas.join("; "),
+        tier: grantTier,
+        submissionStatus: org.submissionStatus,
+        sectionsCompleted: `${sections.completedSections} / ${sections.totalSections}`,
+        completionPct: sections.pct,
+        mcaCompletionPct: mca.pct,
+        grantReceivedCr: (org.grant.cumulativeReceived / 1_00_00_000).toFixed(2),
+        expenditureCr: (org.grant.cumulativeExpenditure / 1_00_00_000).toFixed(2),
+        directBeneficiaries: org.beneficiaries.direct,
+        indirectBeneficiaries: org.beneficiaries.indirect,
+        outputAchievementPct: org.achievement.outputPct,
+        outcomeAchievementPct: org.achievement.outcomePct,
+      };
+    })
   );
 
-  return csvResponse(`organisations-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  const csv = toCsv(rows, [
+    { key: "name", label: "Organisation" },
+    { key: "orgType", label: "Type" },
+    { key: "thematicAreas", label: "Thematic Area(s)" },
+    { key: "tier", label: "Grantee Tier" },
+    { key: "submissionStatus", label: "Submission Status" },
+    { key: "sectionsCompleted", label: "Sections Completed" },
+    { key: "completionPct", label: "Completion %" },
+    { key: "mcaCompletionPct", label: "MCA-Mandatory Fields Completion %" },
+    { key: "grantReceivedCr", label: "Grant Received (Cr)" },
+    { key: "expenditureCr", label: "Expenditure (Cr)" },
+    { key: "directBeneficiaries", label: "Direct Beneficiaries" },
+    { key: "indirectBeneficiaries", label: "Indirect Beneficiaries" },
+    { key: "outputAchievementPct", label: "Output Achievement %" },
+    { key: "outcomeAchievementPct", label: "Outcome Achievement %" },
+  ]);
+
+  return csvResponse(`analytics-summary-${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }

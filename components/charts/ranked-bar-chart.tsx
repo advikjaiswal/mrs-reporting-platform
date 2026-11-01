@@ -1,7 +1,6 @@
 "use client";
 
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChartTooltipCard } from "./chart-tooltip";
+import { Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { SEQUENTIAL } from "@/lib/chart-colors";
 import { formatValue, type FormatKind } from "@/lib/chart-format";
 
@@ -39,14 +38,10 @@ export function RankedBarChart({ data, color = SEQUENTIAL[3], format, height }: 
           axisLine={false}
           tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
         />
-        <Tooltip
-          cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-          content={({ active, payload }) => {
-            const p = payload?.[0];
-            if (!p) return null;
-            return <ChartTooltipCard active={active} rows={[{ label: p.payload.label, value: fmt(p.value as number), color }]} />;
-          }}
-        />
+        {/* No hover Tooltip here, deliberately — every bar already carries its own direct
+            value label (below), so a mouse-following tooltip repeating the same category +
+            value was pure redundancy, and on short/narrow charts it visibly overlapped the
+            bar's own label (client-reported). The direct label is sufficient on its own. */}
         <Bar
           dataKey="value"
           radius={[0, 4, 4, 0]}
