@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/client";
 import { requireSessionOrThrow } from "@/lib/authz/session";
 import { assertRole, canAccessOrg } from "@/lib/authz/scope";
 import { logAudit } from "@/lib/audit";
+import { generateAndSendReportEmail } from "@/lib/report-email";
 import type { Role, ThematicArea } from "@prisma/client";
 
 async function requireSuperAdmin() {
@@ -83,4 +84,20 @@ export async function saveInternalNotesAction(orgSlug: string, submissionId: str
   await prisma.submission.update({ where: { id: submissionId }, data: { internalNotes: notes } });
   await logAudit({ actorId: session.user.id, organisationId: org.id, action: "DATA_EDIT", entityType: "Submission", entityId: submissionId, after: { internalNotes: "updated" } });
   revalidatePath(`/app/organisations/${orgSlug}`);
+}
+
+/** Manual trigger for the same digest the daily email cron sends — lets a Super Admin confirm
+ *  delivery is actually configured correctly (right key, right domain, right recipients)
+ *  without waiting for the next scheduled run. Returns the real outcome, not a blind "done". */
+export async function sendReportEmailNowAction(origin: string) {
+  const session = await requireSuperAdmin();
+  const result = await generateAndSendReportEmail(origin);
+  await logAudit({
+    actorId: session.user.id,
+    action: "DATA_EDIT",
+    entityType: "ReportEmail",
+    entityId: "manual-trigger",
+    after: { sent: result.sent, submissionCount: result.submissionCount },
+  });
+  return result;
 }

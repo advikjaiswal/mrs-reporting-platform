@@ -11,6 +11,8 @@ import { prisma } from "@/lib/db/client";
 import { ROLE_LABEL } from "@/components/shell/real-nav-config";
 import { createUserAction, toggleUserActiveAction, toggleUserOrgAdminAction, verifyOrgAction } from "../actions";
 import { THEMATIC_TO_DISPLAY } from "@/lib/data/thematic";
+import { ReportEmailCard } from "@/components/dashboard/report-email-card";
+import { reportEmailRecipients } from "@/lib/email";
 
 const THEMATIC_OPTIONS: { value: keyof typeof THEMATIC_TO_DISPLAY; label: string }[] = [
   { value: "CONSERVATION_RESTORATION", label: "Conservation & Restoration" },
@@ -33,6 +35,8 @@ export default async function UsersAdminPage() {
     <>
       <Topbar title="Users" subtitle="Create accounts, assign roles, and verify organisations (PRD §4, §5)." />
       <div className="space-y-5 p-6">
+        <ReportEmailCard configured={Boolean(process.env.RESEND_API_KEY)} recipients={reportEmailRecipients()} />
+
         <ChartPanel title="Add a user">
           <form action={createUserAction} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="flex flex-col gap-1.5">

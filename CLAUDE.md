@@ -43,6 +43,15 @@ The "1a.", "2d." prefixes shown on the form, in the wide-format CSV, and in the 
 - **Form Builder** can edit question label/help text/required/MCA-mandatory/options and section guidance text, and add/remove/reorder whole sections or questions — but **not** columns inside an existing repeatable table (e.g. adding a column to the SDG rows still needs a code change).
 - **Reporting year filter on the dashboard** only has one real year of data (`FY 2025–26`) — the filter UI is wired correctly but there's nothing to switch to yet.
 
+## Daily report email (`lib/email.ts`, `lib/report-email.ts`)
+
+Infra is fully built and wired into a daily cron (`/api/cron/email-report`, 05:00 UTC, see `vercel.json`) plus a manual "Send Now" button on `/app/admin/users` — but it's **inactive** until these env vars are set in Vercel:
+- `RESEND_API_KEY` — from resend.com. Needs a **verified sending domain** in the Resend dashboard for real delivery (the sandbox `onboarding@resend.dev` sender only delivers to the account owner's own email).
+- `REPORT_EMAIL_RECIPIENTS` — comma-separated list of who should receive it.
+- `REPORT_EMAIL_FROM` (optional) — defaults to the Resend sandbox address; set to an address on your verified domain once one exists.
+
+Every call path checks for these first and returns a clear "not configured" result instead of throwing — confirmed live (`curl /api/cron/email-report` returns `{"sent":false,"reason":"..."}", 202`) — so this is safe to leave as-is until credentials are provided; nothing else in the app depends on it.
+
 ## Credentials (seed data — see `prisma/seed.ts`)
 
 All demo accounts share the password `ChangeMe!2026`. **Rotate these before any real external exposure** — they're seed defaults, not meant to survive into a real launch.
