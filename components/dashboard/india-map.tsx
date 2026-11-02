@@ -16,7 +16,7 @@ interface StateCallout {
 }
 
 type IndiaMapProps =
-  | { mode: "national"; data: NationalDatum[]; legendLabel?: string }
+  | { mode: "national"; data: NationalDatum[]; legendLabel?: string; onStateClick?: (state: string) => void }
   | { mode: "state"; callouts: StateCallout[] };
 
 const SIZE_STEPS = [
@@ -42,7 +42,13 @@ export function IndiaMap(props: IndiaMapProps) {
             const { x, y } = stateXY(d.state);
             const r = radiusFor(d.count);
             return (
-              <g key={d.state} onMouseEnter={() => setHovered(d.state)} onMouseLeave={() => setHovered(null)}>
+              <g
+                key={d.state}
+                onMouseEnter={() => setHovered(d.state)}
+                onMouseLeave={() => setHovered(null)}
+                onClick={() => props.mode === "national" && props.onStateClick?.(d.state)}
+                className={props.onStateClick ? "cursor-pointer" : undefined}
+              >
                 <circle cx={x} cy={y} r={r / 4} fill={SERIES.planned} fillOpacity={hovered === d.state ? 0.95 : 0.7} stroke="var(--card)" strokeWidth={0.6} />
                 {hovered === d.state && (
                   <text x={x} y={y - r / 4 - 2} textAnchor="middle" fontSize={3.2} fill="var(--foreground)">
