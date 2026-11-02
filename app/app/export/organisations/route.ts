@@ -3,6 +3,7 @@ import { getScopedOrgSummaries } from "@/lib/data/organisations";
 import { tierForGrant } from "@/lib/data/tier";
 import { getSchemaVersionById, mcaCompletion, sectionCompletionSummary } from "@/lib/data/forms";
 import { toCsv, csvResponse } from "@/lib/csv";
+import { toXlsxBuffer, xlsxResponse } from "@/lib/xlsx-export";
 import type { ThematicArea } from "@/types";
 
 /**
@@ -67,7 +68,7 @@ export async function GET(request: Request) {
     })
   );
 
-  const csv = toCsv(rows, [
+  const columns = [
     { key: "name", label: "Organisation" },
     { key: "orgType", label: "Type" },
     { key: "thematicAreas", label: "Thematic Area(s)" },
@@ -82,7 +83,12 @@ export async function GET(request: Request) {
     { key: "indirectBeneficiaries", label: "Indirect Beneficiaries" },
     { key: "outputAchievementPct", label: "Output Achievement %" },
     { key: "outcomeAchievementPct", label: "Outcome Achievement %" },
-  ]);
+  ];
+  const today = new Date().toISOString().slice(0, 10);
 
-  return csvResponse(`analytics-summary-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+  // Review item #9 — CSV and XLSX.
+  if (params.get("format") === "xlsx") {
+    return xlsxResponse(`analytics-summary-${today}.xlsx`, await toXlsxBuffer(rows, columns, "Analytics Summary"));
+  }
+  return csvResponse(`analytics-summary-${today}.csv`, toCsv(rows, columns));
 }

@@ -49,12 +49,32 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
         title={org.name}
         subtitle={`${org.orgType} · ${org.states.join(", ")} · ${org.reportingYear}`}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {submission && (
-              <Button variant="outline" render={<a href={`/api/submissions/${submission.id}/pdf`} />} nativeButton={false} title="Download the complete submitted report as a PDF">
-                <Download className="size-3.5" />
-                Download Full Report (PDF)
-              </Button>
+              <>
+                <Button variant="outline" render={<a href={`/api/submissions/${submission.id}/pdf`} />} nativeButton={false} title="Download the complete submitted report as a PDF">
+                  <Download className="size-3.5" />
+                  PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  render={<a href={`/app/export/submissions?view=answers&submissionId=${submission.id}&format=xlsx`} />}
+                  nativeButton={false}
+                  title="Download the complete submitted report as an Excel file"
+                >
+                  <Download className="size-3.5" />
+                  XLSX
+                </Button>
+                <Button
+                  variant="outline"
+                  render={<a href={`/app/export/submissions?view=answers&submissionId=${submission.id}`} />}
+                  nativeButton={false}
+                  title="Download the complete submitted report as a CSV file"
+                >
+                  <Download className="size-3.5" />
+                  CSV
+                </Button>
+              </>
             )}
             <Button render={<Link href={`/app/report/${org.slug}`} />} nativeButton={false}>
               <FileEdit className="size-3.5" />

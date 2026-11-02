@@ -18,13 +18,41 @@ async function assertEditable(orgId: string, submissionId?: string) {
   if (!org) throw new Error("Organisation not found.");
   if (!canEditOrg(session.user, org)) throw new Error("Forbidden: you cannot edit this organisation's report.");
 
-  if (submissionId) {
-    const existing = await prisma.submission.findUnique({ where: { id: submissionId } });
-    if (existing && (existing.status === "SUBMITTED" || existing.status === "LOCKED")) {
-      throw new Error("This report has already been submitted and is locked. Ask a Super Admin to reopen it.");
+  const existing = submissionId ? await prisma.submission.findUnique({ where: { id: submissionId } }) : null;
+  if (existing && existing.status === "LOCKED") {
+    throw new Error("This report has been fully locked by a Super Admin and cannot be edited.");
+  }
+  return { session, org, existing };
+}
+
+/**
+ * Checklist #4/#5 follow-up — "locking filled section is fine but unfilled section should be
+ * editable and submittable for organisations." A SUBMITTED report is no longer locked
+ * all-or-nothing: a section that was already "Completed" at submission time stays locked
+ * (the authoritative server copy is restored over whatever the client sent, so a stale/
+ * tampered client can never change a completed section); any section that was still
+ * Pending/Partial stays open for the organisation to keep filling in and saving — no Super
+ * Admin "return for correction" needed just to finish what was never done. A Super Admin can
+ * still fully lock a report (status LOCKED, see above) or reopen an already-completed section
+ * via returnSubmissionAction when something genuinely needs correcting.
+ */
+function protectCompletedSections(
+  incomingAnswers: Answers,
+  incomingCompletion: Completion,
+  existing: { answers: unknown; sectionCompletion: unknown; status: string } | null
+): { answers: Answers; completion: Completion } {
+  if (!existing || existing.status !== "SUBMITTED") return { answers: incomingAnswers, completion: incomingCompletion };
+  const existingAnswers = (existing.answers as Answers) ?? {};
+  const existingCompletion = (existing.sectionCompletion as Completion) ?? {};
+  const answers: Answers = { ...incomingAnswers };
+  const completion: Completion = { ...incomingCompletion };
+  for (const [sectionKey, status] of Object.entries(existingCompletion)) {
+    if (status === "Completed") {
+      answers[sectionKey] = existingAnswers[sectionKey] ?? {};
+      completion[sectionKey] = "Completed";
     }
   }
-  return { session, org };
+  return { answers, completion };
 }
 
 export async function saveDraftAction(
@@ -35,11 +63,15 @@ export async function saveDraftAction(
   answers: Answers,
   sectionCompletion: Completion
 ) {
-  const { session, org } = await assertEditable(orgId, existingSubmissionId);
+  const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
+  const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
+  // A SUBMITTED report saving further progress on its still-open sections stays SUBMITTED —
+  // only a brand-new or previously-RETURNED draft moves to DRAFT on save.
+  const nextStatus = existing?.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
 
   const submission = await prisma.submission.upsert({
     where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
-    update: { answers: answers as Prisma.InputJsonValue, sectionCompletion: sectionCompletion as Prisma.InputJsonValue, status: "DRAFT" },
+    update: { answers: protectedData.answers as Prisma.InputJsonValue, sectionCompletion: protectedData.completion as Prisma.InputJsonValue, status: nextStatus },
     create: { organisationId: orgId, reportingPeriodId: periodId, schemaVersionId, answers: answers as Prisma.InputJsonValue, sectionCompletion: sectionCompletion as Prisma.InputJsonValue, status: "DRAFT" },
   });
 
@@ -69,15 +101,19 @@ export async function submitAction(
   answers: Answers,
   sectionCompletion: Completion
 ) {
-  const { session, org } = await assertEditable(orgId, existingSubmissionId);
+  const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
+  const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
+  // The original submission timestamp is preserved when finishing up previously-open
+  // sections on an already-SUBMITTED report — this is "submit the rest", not a fresh submission.
+  const submittedAt = existing?.status === "SUBMITTED" && existing.submittedAt ? existing.submittedAt : new Date();
 
   const submission = await prisma.submission.upsert({
     where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
     update: {
-      answers: answers as Prisma.InputJsonValue,
-      sectionCompletion: sectionCompletion as Prisma.InputJsonValue,
+      answers: protectedData.answers as Prisma.InputJsonValue,
+      sectionCompletion: protectedData.completion as Prisma.InputJsonValue,
       status: "SUBMITTED",
-      submittedAt: new Date(),
+      submittedAt,
       submittedById: session.user.id,
       returnReason: null,
     },

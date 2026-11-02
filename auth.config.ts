@@ -12,10 +12,12 @@ export const authConfig = {
   callbacks: {
     authorized({ auth, request }) {
       const isLoggedIn = !!auth?.user;
-      const isAdminRoute = request.nextUrl.pathname.startsWith("/app/admin");
-      const isAppRoute = request.nextUrl.pathname.startsWith("/app");
-      if (isAdminRoute) return isLoggedIn && auth.user.role === "SUPER_ADMIN";
-      if (isAppRoute) return isLoggedIn;
+      const path = request.nextUrl.pathname;
+      // Review item #7 — user/account administration is Admin (VIC_ADMIN) and Super Admin
+      // only; Form Builder and the Audit Log stay Super-Admin-only.
+      if (path.startsWith("/app/admin/users")) return isLoggedIn && (auth.user.role === "SUPER_ADMIN" || auth.user.role === "VIC_ADMIN");
+      if (path.startsWith("/app/admin")) return isLoggedIn && auth.user.role === "SUPER_ADMIN";
+      if (path.startsWith("/app")) return isLoggedIn;
       return true;
     },
     async jwt({ token, user }) {
@@ -23,7 +25,6 @@ export const authConfig = {
         token.role = user.role as Role;
         token.organisationId = (user as { organisationId: string | null }).organisationId;
         token.thematicAreas = (user as { thematicAreas: ThematicArea[] }).thematicAreas;
-        token.isOrgAdmin = (user as { isOrgAdmin: boolean }).isOrgAdmin;
       }
       return token;
     },
@@ -33,7 +34,6 @@ export const authConfig = {
         session.user.role = token.role as Role;
         session.user.organisationId = token.organisationId as string | null;
         session.user.thematicAreas = (token.thematicAreas as ThematicArea[]) ?? [];
-        session.user.isOrgAdmin = Boolean(token.isOrgAdmin);
       }
       return session;
     },

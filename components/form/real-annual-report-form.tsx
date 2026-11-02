@@ -83,14 +83,31 @@ export function RealAnnualReportForm({
   const [pending, startTransition] = useTransition();
   const [autosaveState, setAutosaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
-  const locked = status === "SUBMITTED" || status === "LOCKED" || !canEdit;
+  // Checklist #4/#5 — "locking filled section is fine but unfilled section should be editable
+  // and submittable for organisations." A SUBMITTED report is no longer locked all-or-nothing:
+  // only sections that were ALREADY Completed when this page loaded (i.e. at submission time,
+  // matching the server's own protectCompletedSections guard in actions.ts) are locked. This
+  // is frozen at load, not recomputed live as the org fills in the remaining sections — so a
+  // field doesn't suddenly go non-interactive mid-edit the moment it becomes the last one filled.
+  const fullyLocked = status === "LOCKED" || !canEdit;
+  const [lockedSectionIds] = useState<Set<string>>(() => {
+    if (initialStatus !== "SUBMITTED") return new Set();
+    const grantReceivedAtLoad = parseFloat(String((initialAnswers.a1 as Record<string, unknown> | undefined)?.cumulativeGrantReceived ?? ""));
+    const tierAtLoad = tierForGrant(Number.isFinite(grantReceivedAtLoad) && grantReceivedAtLoad > 0 ? grantReceivedAtLoad : fallbackGrantReceived);
+    return new Set(sections.filter((s) => computeStatus(s, initialAnswers[s.id] ?? {}, tierAtLoad) === "Completed").map((s) => s.id));
+  });
+  function isSectionLocked(sectionId: string): boolean {
+    return fullyLocked || (status === "SUBMITTED" && lockedSectionIds.has(sectionId));
+  }
+  const locked = isSectionLocked(activeId);
+  const anySectionOpen = status === "SUBMITTED" && !fullyLocked && sections.some((s) => !lockedSectionIds.has(s.id));
 
   // Checklist §1 "Implement draft autosave" — debounced, silent (no toast spam),
   // and skipped whenever there's nothing new to save or the report is locked.
   const lastSavedRef = useRef(initialAnswers);
   const statusesRef = useRef<Record<string, SectionStatus>>({});
   useEffect(() => {
-    if (locked) return;
+    if (fullyLocked) return;
     if (answers === lastSavedRef.current) return;
     const timer = setTimeout(() => {
       setAutosaveState("saving");
@@ -126,7 +143,7 @@ export function RealAnnualReportForm({
   const completedCount = Object.values(statuses).filter((s) => s === "Completed").length;
 
   function handleFieldChange(fieldId: string, value: unknown) {
-    if (locked) return;
+    if (isSectionLocked(activeId)) return;
     setAnswers((prev) => ({ ...prev, [activeId]: { ...prev[activeId], [fieldId]: value } }));
   }
 
@@ -144,15 +161,12 @@ export function RealAnnualReportForm({
     });
   }
 
-  const incompleteSections = sections.filter((s) => statuses[s.id] !== "Completed" && s.fields.some((f) => f.required));
-
-  /** Checklist §1 "Implement submission review" — Submit opens a read-only summary of every section's
-   *  status first; the actual submission only happens from there, via handleConfirmSubmit. */
+  /** Checklist §1 "Implement submission review" — Submit opens a read-only summary of every
+   *  section's status first; the actual submission only happens from there, via
+   *  handleConfirmSubmit. Checklist #4/#5: incomplete sections no longer block submitting —
+   *  submitting locks whatever IS complete and leaves the rest open, so there's no reason to
+   *  gate navigating to the review screen on full completion. */
   function handleGoToReview() {
-    if (incompleteSections.length > 0) {
-      toast.error("Some required sections are incomplete", { description: incompleteSections.map((s) => s.title).join(", ") });
-      return;
-    }
     setActiveId("review");
   }
 
@@ -181,14 +195,19 @@ export function RealAnnualReportForm({
             <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground" title={TIER_LABEL[tier]}>
               Tier {tier}
             </span>
-            {!locked && autosaveState !== "idle" && (
+            {!fullyLocked && autosaveState !== "idle" && (
               <span className="text-[11px] text-muted-foreground">
                 {autosaveState === "saving" ? "Saving…" : autosaveState === "saved" ? "All changes saved" : "Autosave failed — use Save Draft"}
               </span>
             )}
+            {anySectionOpen && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                Some sections still open to complete
+              </span>
+            )}
           </p>
           <div className="flex items-center gap-2">
-            {locked ? (
+            {fullyLocked ? (
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Lock className="size-3.5" />
                 {canEdit ? "Submitted — locked for editing" : "View only"}
@@ -233,7 +252,7 @@ export function RealAnnualReportForm({
             <div className="mx-auto max-w-2xl px-6 py-6">
               <h2 className="text-lg font-semibold text-foreground">Review before submitting</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Check every section below. Once submitted, this report is locked — a Super Admin will need to return it for correction before you can edit it again.
+                Check every section below. Submitting locks whichever sections are Completed at that point — anything still Pending or Partial stays open for you to come back and finish later.
               </p>
               <div className="mt-4 divide-y divide-border rounded-lg border border-border">
                 {sections.map((s) => {
@@ -283,9 +302,11 @@ export function RealAnnualReportForm({
               {locked && (
                 <div className="pointer-events-none sticky top-0 z-10 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs font-medium text-amber-800">
                   <Lock className="size-3.5 shrink-0" />
-                  {canEdit
-                    ? "This report has been submitted and is locked — nothing on this page can be edited. Ask a Super Admin to return it for correction if changes are needed."
-                    : "View only — you don't have edit access to this organisation's report."}
+                  {!canEdit
+                    ? "View only — you don't have edit access to this organisation's report."
+                    : fullyLocked
+                      ? "This report has been submitted and is locked — nothing on this page can be edited. Ask a Super Admin to return it for correction if changes are needed."
+                      : "This section was already complete when submitted, so it's locked. Other incomplete sections are still open — use the left-hand nav to keep filling those in. Ask a Super Admin to return this section if it needs correcting."}
                 </div>
               )}
               <FormQuestionPanel

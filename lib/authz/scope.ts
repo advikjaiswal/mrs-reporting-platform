@@ -21,15 +21,22 @@ export function assertRole(user: AppUser, allowed: Role[]) {
   }
 }
 
+/**
+ * Review item #2 — "All employees of VIC should have access to all the organisations. This
+ * thematic classification can be taken out completely as we handle organisations from
+ * different thematic areas at once." VIC_ADMIN is therefore scoped identically to SUPER_ADMIN/
+ * ZBL/RMF here — view-all. `User.thematicAreas` stays in the schema (harmless, unused) rather
+ * than a migration to drop it; nothing reads it for access control anymore.
+ */
+
 /** Prisma `where` fragment that scopes an Organisation query to what this user may see. */
 export function orgScopeWhere(user: AppUser): Prisma.OrganisationWhereInput {
   switch (user.role) {
     case "SUPER_ADMIN":
+    case "VIC_ADMIN":
     case "ZBL":
     case "RMF":
       return {};
-    case "VIC_ADMIN":
-      return { thematicAreas: { hasSome: user.thematicAreas } };
     case "PARTNER_ORG":
       return { id: user.organisationId ?? "__none__" };
   }
@@ -39,11 +46,10 @@ export function orgScopeWhere(user: AppUser): Prisma.OrganisationWhereInput {
 export function canAccessOrg(user: AppUser, org: { id: string; thematicAreas: ThematicArea[] }): boolean {
   switch (user.role) {
     case "SUPER_ADMIN":
+    case "VIC_ADMIN":
     case "ZBL":
     case "RMF":
       return true;
-    case "VIC_ADMIN":
-      return org.thematicAreas.some((t) => user.thematicAreas.includes(t));
     case "PARTNER_ORG":
       return user.organisationId === org.id;
   }
@@ -72,11 +78,11 @@ export function isSuperAdmin(user: AppUser): boolean {
 }
 
 /**
- * User profile management #1 — can this user create/edit/deactivate PARTNER_ORG accounts
- * within `orgId`? Super Admin retains overall control everywhere; an org-admin-flagged
- * PARTNER_ORG user may only manage accounts within their OWN organisation, never another.
+ * Review item #7 — "You have incorporated administrative access to partner organisations and
+ * not the admins. Please change it to admin and super admin only." User/account administration
+ * is VIC_ADMIN ("Admin") and SUPER_ADMIN only — Partner Org accounts never get this, regardless
+ * of any flag. (Supersedes the earlier org-self-service "Team" feature, removed.)
  */
-export function canManageOrgUsers(user: AppUser, orgId: string): boolean {
-  if (user.role === "SUPER_ADMIN") return true;
-  return user.role === "PARTNER_ORG" && user.isOrgAdmin && user.organisationId === orgId;
+export function canManageUsers(user: AppUser): boolean {
+  return user.role === "SUPER_ADMIN" || user.role === "VIC_ADMIN";
 }

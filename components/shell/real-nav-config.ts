@@ -8,8 +8,12 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
-/** PRD §4 — each role sees a different nav, not just different data behind the same nav. */
-export function navForRole(role: Role, orgSlug?: string, isOrgAdmin?: boolean): { main: NavItem[]; admin: NavItem[] } {
+/**
+ * PRD §4 — each role sees a different nav, not just different data behind the same nav.
+ * Review item #7 — user/account administration is Admin (VIC_ADMIN) and Super Admin only;
+ * Partner Org accounts never get any user-management nav entry, regardless of role.
+ */
+export function navForRole(role: Role, orgSlug?: string): { main: NavItem[]; admin: NavItem[] } {
   if (role === "PARTNER_ORG" && orgSlug) {
     return {
       main: [
@@ -19,9 +23,7 @@ export function navForRole(role: Role, orgSlug?: string, isOrgAdmin?: boolean): 
         { label: "Compliance", href: "/app/compliance", icon: FileCheck2 },
         { label: "Notifications", href: "/app/notifications", icon: Bell },
       ],
-      // User profile management #1 — org-admin-flagged Partner Org users get a scoped
-      // Team page to create/manage their own organisation's users, never other orgs'.
-      admin: isOrgAdmin ? [{ label: "Team", href: "/app/team", icon: Users }] : [],
+      admin: [],
     };
   }
 
@@ -41,7 +43,9 @@ export function navForRole(role: Role, orgSlug?: string, isOrgAdmin?: boolean): 
           { label: "Form Builder", href: "/app/admin/forms", icon: FileCog },
           { label: "Audit Log", href: "/app/admin/audit", icon: ShieldCheck },
         ]
-      : [];
+      : role === "VIC_ADMIN"
+        ? [{ label: "Users", href: "/app/admin/users", icon: Users }]
+        : [];
 
   return { main, admin };
 }

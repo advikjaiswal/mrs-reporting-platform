@@ -8,7 +8,6 @@ declare module "next-auth" {
       role: Role;
       organisationId: string | null;
       thematicAreas: ThematicArea[];
-      isOrgAdmin: boolean;
     } & DefaultSession["user"];
   }
 
@@ -16,7 +15,6 @@ declare module "next-auth" {
     role: Role;
     organisationId: string | null;
     thematicAreas: ThematicArea[];
-    isOrgAdmin: boolean;
   }
 }
 
@@ -25,6 +23,5 @@ declare module "next-auth/jwt" {
     role?: Role;
     organisationId?: string | null;
     thematicAreas?: ThematicArea[];
-    isOrgAdmin?: boolean;
   }
 }

@@ -42,6 +42,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (user.failedLoginAttempts > 0) await prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
 
+        // Review item #1 — the temp password shown in the admin credentials table is cleared
+        // the moment it's actually used, so it never lingers as a long-term secret.
+        if (user.tempPassword) await prisma.user.update({ where: { id: user.id }, data: { tempPassword: null } });
+
         await logAudit({ actorId: user.id, action: "LOGIN", entityType: "User", entityId: user.id });
 
         return {
@@ -51,7 +55,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           role: user.role,
           organisationId: user.organisationId,
           thematicAreas: user.thematicAreas,
-          isOrgAdmin: user.isOrgAdmin,
         };
       },
     }),

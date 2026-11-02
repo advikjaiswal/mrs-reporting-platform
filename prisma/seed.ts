@@ -221,7 +221,6 @@ async function main() {
         role: "PARTNER_ORG",
         passwordHash,
         organisationId: org.id,
-        isOrgAdmin: true, // can create/manage further PARTNER_ORG users within this organisation
       },
     });
   }

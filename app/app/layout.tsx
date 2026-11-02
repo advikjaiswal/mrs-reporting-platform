@@ -6,7 +6,7 @@ import { RealAppSidebar } from "@/components/shell/real-app-sidebar";
 
 export default async function RealAppLayout({ children }: { children: ReactNode }) {
   const session = await requireSessionOrRedirect();
-  const { role, organisationId, name, isOrgAdmin } = session.user;
+  const { role, organisationId, name } = session.user;
 
   let orgSlug: string | undefined;
   if (role === "PARTNER_ORG" && organisationId) {
@@ -17,7 +17,7 @@ export default async function RealAppLayout({ children }: { children: ReactNode 
 
   return (
     <SidebarProvider>
-      <RealAppSidebar role={role} orgSlug={orgSlug} userName={name ?? session.user.email ?? "User"} isOrgAdmin={isOrgAdmin} />
+      <RealAppSidebar role={role} orgSlug={orgSlug} userName={name ?? session.user.email ?? "User"} />
       <SidebarInset>
         <div className="flex items-center gap-2 border-b border-border px-4 py-2 md:hidden">
           <SidebarTrigger />

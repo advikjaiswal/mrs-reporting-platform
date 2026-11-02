@@ -77,13 +77,14 @@ model User {
   // thematic data" requirement).
   organisation   Organisation?  @relation("OrgUsers", fields: [organisationId], references: [id])
   organisationId String?
-  thematicAreas  ThematicArea[] // VIC Admin's assigned bucket(s); configurable per §4.2
+  thematicAreas  ThematicArea[] // no longer used for access control (review #2) — kept for history, not read anywhere
   active         Boolean        @default(true)
-  // User profile management #1 — a PARTNER_ORG user flagged isOrgAdmin can create/manage
-  // other PARTNER_ORG users within their OWN organisation (lib/authz/scope.ts's
-  // canManageOrgUsers), without needing Super Admin involvement. Meaningless for any
-  // other role (Super Admin already has full control; VIC/ZBL/RMF have no org to scope to).
-  isOrgAdmin     Boolean        @default(false)
+  // Review item #1 — "an excel right under the account addition... for ease of access to
+  // associated emails and passwords". Plaintext, deliberately, so an admin can hand it to a
+  // new user — but cleared automatically the first time that user successfully logs in
+  // (auth.ts), so it never lingers as a long-term credential store. Never used for auth itself
+  // (passwordHash is), so clearing it breaks nothing.
+  tempPassword   String?
   // Checklist §7 "OWASP Top 10 review" — basic brute-force lockout, stored on the
   // row (not in-memory) so it holds up across Vercel's multiple serverless instances.
   failedLoginAttempts Int       @default(0)

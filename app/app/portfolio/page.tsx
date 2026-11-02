@@ -63,10 +63,24 @@ export default async function RealPortfolioPage({ searchParams }: { searchParams
         title="Portfolio Overview"
         subtitle="Live data — every number and chart below comes from real submitted Annual Reports in your access scope."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" render={<a href={`/app/export/organisations${exportQuery ? `?${exportQuery}&` : "?"}format=xlsx`} />} nativeButton={false}>
+              <Download className="size-3.5" />
+              Analytics Summary XLSX
+            </Button>
             <Button variant="outline" size="sm" render={<a href={`/app/export/organisations${exportQuery ? `?${exportQuery}` : ""}`} />} nativeButton={false}>
               <Download className="size-3.5" />
               Analytics Summary CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              render={<a href={`/app/export/submissions?view=answers&format=xlsx${orgs ? `&orgs=${orgs}` : ""}`} />}
+              nativeButton={false}
+              title="One row per organisation, one column per question — every answer submitted by the organisation(s) selected in the filter above"
+            >
+              <Download className="size-3.5" />
+              Full Answers XLSX
             </Button>
             <Button
               variant="outline"

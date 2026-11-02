@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { getActiveSchemaVersion } from "@/lib/data/forms";
 import { wideColumnsForSchema, submissionToWideRow } from "@/lib/submission-export";
 import { toCsv, csvResponse } from "@/lib/csv";
+import { toXlsxBuffer, xlsxResponse } from "@/lib/xlsx-export";
 
 export async function GET(request: Request) {
   let session;
@@ -41,6 +42,11 @@ export async function GET(request: Request) {
   const activeSchema = await getActiveSchemaVersion();
   const columns = activeSchema ? wideColumnsForSchema(activeSchema) : [];
   const rows = submissions.map((s) => submissionToWideRow(s, url.origin));
+  const today = new Date().toISOString().slice(0, 10);
 
-  return csvResponse(`annual-report-data-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows, columns));
+  // Review item #9 — CSV and XLSX, same wide-format data either way.
+  if (params.get("format") === "xlsx") {
+    return xlsxResponse(`annual-report-data-${today}.xlsx`, await toXlsxBuffer(rows, columns, "Annual Report Data"));
+  }
+  return csvResponse(`annual-report-data-${today}.csv`, toCsv(rows, columns));
 }
