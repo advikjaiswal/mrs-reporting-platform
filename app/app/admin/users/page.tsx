@@ -9,9 +9,10 @@ import { Label } from "@/components/ui/label";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { prisma } from "@/lib/db/client";
 import { ROLE_LABEL } from "@/components/shell/real-nav-config";
-import { createUserAction, toggleUserActiveAction, verifyOrgAction } from "../actions";
+import { createUserAction, createOrganisationAction, toggleUserActiveAction, deleteUserAction, verifyOrgAction } from "../actions";
 import { ReportEmailCard } from "@/components/dashboard/report-email-card";
 import { reportEmailRecipients } from "@/lib/email";
+import { ConfirmSubmitButton } from "../forms/confirm-submit-button";
 
 /** Review item #7 — "change it to admin and super admin only": VIC_ADMIN ("Admin") and
  *  SUPER_ADMIN manage accounts; Partner Org never does, regardless of any flag. */
@@ -35,6 +36,34 @@ export default async function UsersAdminPage() {
       <Topbar title="Users" subtitle="Create accounts, assign roles, and verify organisations (PRD §4, §5)." />
       <div className="space-y-5 p-6">
         {isSuperAdmin && <ReportEmailCard configured={Boolean(process.env.RESEND_API_KEY)} recipients={reportEmailRecipients()} />}
+
+        <ChartPanel title="Add an organisation" description="New organisations appear in the dropdown below right away — no database script needed.">
+          <form action={createOrganisationAction} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="orgName">Organisation name</Label>
+              <Input id="orgName" name="name" required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="orgType">Organisation type</Label>
+              <Input id="orgType" name="orgType" placeholder="e.g. NGO, Trust" required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="contactEmail">Contact email</Label>
+              <Input id="contactEmail" name="contactEmail" type="email" required />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="contactPhone">Contact phone</Label>
+              <Input id="contactPhone" name="contactPhone" />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3 flex flex-col gap-1.5">
+              <Label htmlFor="states">States (comma-separated)</Label>
+              <Input id="states" name="states" placeholder="e.g. Maharashtra, Karnataka" />
+            </div>
+            <div className="flex items-end">
+              <Button type="submit">Add organisation</Button>
+            </div>
+          </form>
+        </ChartPanel>
 
         <ChartPanel title="Add a user">
           <form action={createUserAction} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -155,44 +184,83 @@ export default async function UsersAdminPage() {
           </Table>
         </ChartPanel>
 
-        <ChartPanel title={`${users.length} users`}>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Organisation</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell className="font-medium">{u.name}</TableCell>
-                  <TableCell className="text-muted-foreground">{u.email}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{ROLE_LABEL[u.role]}</Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{u.organisation?.name ?? "—"}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className={u.active ? "text-[#0ca30c]" : "text-muted-foreground"}>
-                      {u.active ? "Active" : "Deactivated"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <form action={toggleUserActiveAction.bind(null, u.id, !u.active)}>
-                      <Button size="sm" variant="outline" type="submit" disabled={u.id === session.user.id}>
-                        {u.active ? "Deactivate" : "Reactivate"}
-                      </Button>
-                    </form>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </ChartPanel>
+        {(() => {
+          // Client follow-up — "it is important to understand who has access from each
+          // organisation" and "even after the user reset their password, we need to be able
+          // to see their profile under their respective organisation." Grouping by
+          // organisation (instead of one flat list) makes "who currently has access from
+          // this org" scannable at a glance; deactivated users stay listed here (never
+          // hidden), so a reset or revocation never makes someone disappear from their org.
+          const groups = new Map<string, { label: string; users: typeof users }>();
+          for (const u of users) {
+            const key = u.organisation?.slug ?? "__platform__";
+            const label = u.organisation?.name ?? "VIC / Platform staff";
+            if (!groups.has(key)) groups.set(key, { label, users: [] });
+            groups.get(key)!.users.push(u);
+          }
+          const sortedGroups = [...groups.values()].sort((a, b) => (a.label === "VIC / Platform staff" ? 1 : b.label === "VIC / Platform staff" ? -1 : a.label.localeCompare(b.label)));
+
+          return (
+            <ChartPanel title={`${users.length} users, by organisation`}>
+              <div className="space-y-5">
+                {sortedGroups.map((group) => (
+                  <div key={group.label}>
+                    <h4 className="mb-1.5 text-xs font-semibold text-foreground">
+                      {group.label} <span className="font-normal text-muted-foreground">({group.users.length})</span>
+                    </h4>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Email</TableHead>
+                          <TableHead>Role</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {group.users.map((u) => (
+                          <TableRow key={u.id}>
+                            <TableCell className="font-medium">{u.name}</TableCell>
+                            <TableCell className="text-muted-foreground">{u.email}</TableCell>
+                            <TableCell>
+                              <Badge variant="secondary">{ROLE_LABEL[u.role]}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={u.active ? "text-[#0ca30c]" : "text-muted-foreground"}>
+                                {u.active ? "Active" : "Deactivated"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <form action={toggleUserActiveAction.bind(null, u.id, !u.active)}>
+                                  <Button size="sm" variant="outline" type="submit" disabled={u.id === session.user.id}>
+                                    {u.active ? "Deactivate" : "Reactivate"}
+                                  </Button>
+                                </form>
+                                <form action={deleteUserAction.bind(null, u.id)}>
+                                  <ConfirmSubmitButton
+                                    type="submit"
+                                    size="sm"
+                                    variant="destructive"
+                                    disabled={u.id === session.user.id}
+                                    confirmText={`Permanently delete ${u.name}'s account? This can't be undone. If this account has any login history or uploaded documents, the deletion will be refused so that history isn't lost — deactivate it instead in that case.`}
+                                  >
+                                    Delete
+                                  </ConfirmSubmitButton>
+                                </form>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ))}
+              </div>
+            </ChartPanel>
+          );
+        })()}
       </div>
     </>
   );

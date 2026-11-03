@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { LayoutDashboard, Building2, ClipboardList, Bell, Users, FileCog, ShieldCheck, FileCheck2, FileEdit, FileStack, BarChart3 } from "lucide-react";
+import { LayoutDashboard, Building2, ClipboardList, Bell, Users, FileCog, ShieldCheck, FileCheck2, FileEdit, FileStack, BarChart3, Settings } from "lucide-react";
 import type { Role } from "@prisma/client";
 
 export interface NavItem {
@@ -23,6 +23,7 @@ export function navForRole(role: Role, orgSlug?: string): { main: NavItem[]; adm
         { label: "Documents", href: `/app/organisations/${orgSlug}/documents`, icon: FileStack },
         { label: "Compliance", href: "/app/compliance", icon: FileCheck2 },
         { label: "Notifications", href: "/app/notifications", icon: Bell },
+        { label: "Settings", href: "/app/settings", icon: Settings },
       ],
       admin: [],
     };
@@ -36,6 +37,7 @@ export function navForRole(role: Role, orgSlug?: string): { main: NavItem[]; adm
     { label: "Documents", href: "/app/documents", icon: FileStack },
     { label: "Compliance", href: "/app/compliance", icon: FileCheck2 },
     { label: "Notifications", href: "/app/notifications", icon: Bell },
+    { label: "Settings", href: "/app/settings", icon: Settings },
   ];
 
   const admin: NavItem[] =

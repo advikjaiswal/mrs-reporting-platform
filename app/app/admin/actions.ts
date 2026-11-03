@@ -76,6 +76,74 @@ export async function verifyOrgAction(orgId: string) {
   revalidatePath("/app/admin/users");
 }
 
+function slugify(name: string): string {
+  return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "org";
+}
+
+/** Client follow-up — "how do we add an organisation while creating a temporary
+ *  password? ... there is only a list I am able to select from and not add any new
+ *  ones." Gives the Admin/Super Admin "Add a user" dropdown something to point at
+ *  without needing a DB script. */
+export async function createOrganisationAction(formData: FormData) {
+  const session = await requireUserManager();
+
+  const name = String(formData.get("name") ?? "").trim();
+  const orgType = String(formData.get("orgType") ?? "").trim();
+  const contactEmail = String(formData.get("contactEmail") ?? "").trim().toLowerCase();
+  const contactPhone = String(formData.get("contactPhone") ?? "").trim() || null;
+  const states = String(formData.get("states") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (!name || !orgType || !contactEmail) throw new Error("Organisation name, type, and contact email are required.");
+
+  const base = slugify(name);
+  let slug = base;
+  let suffix = 2;
+  while (await prisma.organisation.findUnique({ where: { slug } })) {
+    slug = `${base}-${suffix++}`;
+  }
+
+  const org = await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states } });
+  await logAudit({ actorId: session.user.id, organisationId: org.id, action: "ORG_CREATE", entityType: "Organisation", entityId: org.id, after: { name, slug } });
+  revalidatePath("/app/admin/users");
+}
+
+/** Client follow-up — "can you add an option to delete a user from the list?" A true hard
+ *  delete, not a second deactivate. Submission/Organisation-verification attribution (both
+ *  optional foreign keys) is cleared first so those records survive; AuditLog.actorId and
+ *  Attachment.uploadedById are deliberately required, non-nullable foreign keys (the audit
+ *  trail, PRD §13, must stay intact even after an account is gone) — so an account with any
+ *  real history (a login, an upload) can't be hard-deleted, and that's surfaced as a clear
+ *  message pointing at Deactivate instead, rather than a raw database error.
+ */
+export async function deleteUserAction(userId: string) {
+  const session = await requireUserManager();
+  if (userId === session.user.id) throw new Error("You cannot delete your own account.");
+
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true } });
+  if (!target) return;
+  if (session.user.role === "VIC_ADMIN" && target.role !== "PARTNER_ORG") {
+    throw new Error("Forbidden: Admins can only manage Partner Organisation accounts.");
+  }
+
+  try {
+    await prisma.$transaction([
+      prisma.submission.updateMany({ where: { submittedById: userId }, data: { submittedById: null } }),
+      prisma.organisation.updateMany({ where: { verifiedById: userId }, data: { verifiedById: null } }),
+      prisma.user.delete({ where: { id: userId } }),
+    ]);
+  } catch {
+    throw new Error(
+      `${target.name} has audit history or uploaded documents on record, so the account can't be permanently deleted without losing that history. Use "Deactivate" instead to revoke access while keeping the record.`
+    );
+  }
+
+  await logAudit({ actorId: session.user.id, action: "USER_DELETE", entityType: "User", entityId: userId, after: { deletedName: target.name } });
+  revalidatePath("/app/admin/users");
+}
+
 /**
  * Internal, VIC/Rainmatter-side-only notes on a submission — never shown to the grantee,
  * never included in any CSV export. Any non-PARTNER_ORG role can add one; still gated on

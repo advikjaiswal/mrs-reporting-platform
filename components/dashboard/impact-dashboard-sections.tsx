@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { Building2, IndianRupee, FolderKanban, Users, Target, Network } from "lucide-react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { Building2, IndianRupee, FolderKanban, Users, Target, Network, FileText, Link as LinkIcon, Download } from "lucide-react";
 import { BentoStat } from "./bento-stat";
 import { DashboardSection } from "./dashboard-section";
 import { TargetProgressList } from "./target-progress-list";
 import { MatrixGrid } from "./matrix-grid";
 import { NarrativeCard } from "./narrative-card";
 import { IndiaMap } from "./india-map";
+import { AttachmentActions } from "./attachment-actions";
+import { Button } from "@/components/ui/button";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { RankedBarChart } from "@/components/charts/ranked-bar-chart";
 import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
@@ -43,6 +46,22 @@ function statesOf(data: ImpactDashboardData): { state: string; count: number }[]
  * shows an honest empty state via DashboardSection, never a fabricated number.
  */
 export function ImpactDashboardSections({ data, isPortfolio }: { data: ImpactDashboardData; isPortfolio: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const selectedState = searchParams.get("state") ?? undefined;
+
+  // Client follow-up — the map should let you "select the geographic region and see the
+  // organisations within": clicking a state here sets the same `state` URL param the global
+  // filter bar already reads, so the whole dashboard (every section, every export) narrows to
+  // that state, not just the map.
+  function handleStateClick(state: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (selectedState === state) params.delete("state");
+    else params.set("state", state);
+    router.push(`${pathname}?${params.toString()}`);
+  }
+
   // Authoritative cumulative figures from Section 1, not a sum of Section 2's (often partially
   // or never filled) receipts/expenditure repeatable tables — see OrgRef's own comment.
   const totalGrantReceived = data.orgs.reduce((s, o) => s + o.cumulativeGrantReceived, 0);
@@ -74,7 +93,7 @@ export function ImpactDashboardSections({ data, isPortfolio }: { data: ImpactDas
         </div>
         {geoStates.length > 0 && (
           <div className="mt-4">
-            <IndiaMap mode="national" data={geoStates} legendLabel="Organisations / projects per state" />
+            <IndiaMap mode="national" data={geoStates} legendLabel="Organisations / projects per state — click a state to filter" onStateClick={handleStateClick} selectedState={selectedState} />
           </div>
         )}
       </DashboardSection>
@@ -153,16 +172,27 @@ export function ImpactDashboardSections({ data, isPortfolio }: { data: ImpactDas
         {data.projects.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted-foreground">No programme/project records reported yet.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div>
-              <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Project Geography & Status</h4>
-              <IndiaMap mode="national" data={geoStates} legendLabel="Projects per state" />
+          <>
+            {/* Client follow-up item 4 — "the number of projects, whether ongoing or
+                completed, does not show" on this dashboard (the Overview page already had
+                this; here it only showed a single org-level "Ongoing" tile). */}
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <BentoStat icon={FolderKanban} label="Total Projects" value={String(data.projects.length)} accent={ICON_ACCENTS[4]} />
+              <BentoStat icon={Target} label="Ongoing" value={String(data.projects.filter((p) => p.status === "Ongoing").length)} accent={STATUS.good} />
+              <BentoStat icon={Target} label="Completed" value={String(data.projects.filter((p) => p.status === "Completed").length)} accent={SERIES.planned} />
+              <BentoStat icon={Target} label="Extended" value={String(data.projects.filter((p) => p.status === "Extended").length)} accent={STATUS.warning} />
             </div>
-            <div>
-              <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Projects by Status</h4>
-              <RankedBarChart data={count(data.projects, (p) => p.status)} />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div>
+                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Project Geography & Status</h4>
+                <IndiaMap mode="national" data={geoStates} legendLabel="Projects per state — click a state to filter" onStateClick={handleStateClick} selectedState={selectedState} />
+              </div>
+              <div>
+                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Projects by Status</h4>
+                <RankedBarChart data={count(data.projects, (p) => p.status)} />
+              </div>
             </div>
-          </div>
+          </>
         )}
         {data.projects.length > 0 && (
           <div className="mt-4">
@@ -500,6 +530,107 @@ export function ImpactDashboardSections({ data, isPortfolio }: { data: ImpactDas
               .map((n) => ({ label: `SDG ${n}`, value: data.sdg.filter((s) => s.sdgNumber === n).length }))}
           />
         )}
+      </DashboardSection>
+
+      {/* Section 15 — Documents, Links & Full Report. Client follow-up items 5, 6, 7, 8:
+          every attachment (Appendix included — it's just another sectionId, nothing
+          special-cased), every grantee-pasted link, and the same PDF/XLSX/CSV "download the
+          whole report" links the Overview page already has, surfaced here too so this
+          dashboard and the Overview page stop disagreeing about what's available. */}
+      <DashboardSection
+        title="Section 15 · Documents, Links & Full Report"
+        description="Every file attached and link pasted anywhere in the submitted report, plus a full-report download — item 9: every submission is stored as structured data, downloadable as Excel or CSV at any time from the buttons below."
+        rows={data.documents.map((d) => ({ organisation: d.orgName, file: d.filename, section: d.sectionLabel, type: d.documentType, uploadedBy: d.uploadedByName, uploaded: d.uploadedAt.slice(0, 10) }))}
+        columns={[
+          { key: "organisation", label: "Organisation" },
+          { key: "file", label: "File" },
+          { key: "section", label: "Section" },
+          { key: "type", label: "Type" },
+          { key: "uploadedBy", label: "Uploaded By" },
+          { key: "uploaded", label: "Uploaded" },
+        ]}
+      >
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div>
+            <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <FileText className="size-3.5" /> Documents ({data.documents.length})
+            </h4>
+            {data.documents.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No documents uploaded yet.</p>
+            ) : (
+              <div className="max-h-72 space-y-1.5 overflow-y-auto">
+                {data.documents.map((d) => (
+                  <div key={d.attachmentId} className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground" title={d.filename}>
+                        {isPortfolio ? `${d.orgName} — ` : ""}
+                        {d.filename}
+                      </p>
+                      <p className="truncate text-muted-foreground">{d.sectionLabel}</p>
+                    </div>
+                    <AttachmentActions id={d.attachmentId} filename={d.filename} mimeType={d.mimeType} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div>
+            <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <LinkIcon className="size-3.5" /> Links Provided ({data.links.length})
+            </h4>
+            {data.links.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No links pasted into the form yet.</p>
+            ) : (
+              <div className="max-h-72 space-y-1.5 overflow-y-auto">
+                {data.links.map((l, i) => (
+                  <div key={i} className="rounded-md border border-border px-2.5 py-1.5 text-xs">
+                    <p className="text-muted-foreground">
+                      {isPortfolio ? `${l.orgName} — ` : ""}
+                      {l.sectionLabel} · {l.fieldLabel}
+                    </p>
+                    <a href={l.url} target="_blank" rel="noopener noreferrer" className="truncate text-primary hover:underline">
+                      {l.url}
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-5 border-t border-border pt-4">
+          <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Download Full Report</h4>
+          <div className="space-y-1.5">
+            {data.orgs.map((o) =>
+              o.submissionId ? (
+                <div key={o.orgSlug} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs">
+                  <span className="font-medium text-foreground">{o.orgName}</span>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" render={<a href={`/api/submissions/${o.submissionId}/pdf`} />} nativeButton={false}>
+                      <Download className="size-3.5" /> PDF
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      render={<a href={`/app/export/submissions?view=answers&submissionId=${o.submissionId}&format=xlsx`} />}
+                      nativeButton={false}
+                    >
+                      <Download className="size-3.5" /> XLSX
+                    </Button>
+                    <Button size="sm" variant="outline" render={<a href={`/app/export/submissions?view=answers&submissionId=${o.submissionId}`} />} nativeButton={false}>
+                      <Download className="size-3.5" /> CSV
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div key={o.orgSlug} className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground">
+                  <span>{o.orgName}</span>
+                  <span>No submission yet</span>
+                </div>
+              )
+            )}
+          </div>
+        </div>
       </DashboardSection>
     </div>
   );

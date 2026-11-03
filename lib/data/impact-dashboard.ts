@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { orgScopeWhere, type AppUser } from "@/lib/authz/scope";
 import { tierForGrant, type GranteeTier } from "./tier";
 import { RISK_CATEGORY_LABELS, type SustainabilityProjectValue, type ScalingRecordValue, type ConvergenceRecordValue, type RiskProjectValue } from "@/lib/section12-config";
+import { getActiveSchemaVersion, sectionKeyFromCode } from "./forms";
 
 /**
  * The real data backbone for the 14-section Impact Dashboard. Every row here traces back to
@@ -44,6 +45,51 @@ export interface OrgRef {
    *  category-level breakdown charts. */
   cumulativeGrantReceived: number;
   cumulativeExpenditure: number;
+  /** Null when the org hasn't started a submission yet — "Download full report" controls
+   *  hide themselves rather than linking to nothing. */
+  submissionId: string | null;
+}
+
+/** Client follow-up items 5/6 — "unable to see/access documents attached... on the
+ *  dashboard." One row per real Attachment (Appendix and every other section alike —
+ *  Attachment.sectionId isn't special-cased), reusing the exact fields the dedicated
+ *  Documents page already renders through AttachmentActions. */
+export interface DocumentRow extends OrgRef {
+  attachmentId: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  sectionId: string;
+  sectionLabel: string;
+  documentType: string;
+  uploadedByName: string;
+  uploadedAt: string;
+}
+
+/** Client follow-up item 8 — "where do we access any links provided by the grantees."
+ *  Evidence-type cells (components/form/fields/evidence-cell.tsx) store either an uploaded
+ *  file's /api/attachments URL or a raw pasted hyperlink in the same text value — this finds
+ *  the latter, anywhere in a submission's answers, labeled by the section/question it came
+ *  from. */
+export interface LinkRow extends OrgRef {
+  url: string;
+  sectionId: string;
+  sectionLabel: string;
+  fieldLabel: string;
+}
+
+const GRANTEE_LINK_RE = /^https?:\/\//i;
+function isGranteeLink(v: string): boolean {
+  return GRANTEE_LINK_RE.test(v) && !v.includes("/api/attachments");
+}
+function collectLinks(value: unknown, found: string[]) {
+  if (typeof value === "string") {
+    if (isGranteeLink(value)) found.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectLinks(item, found);
+  } else if (value && typeof value === "object") {
+    for (const v of Object.values(value)) collectLinks(v, found);
+  }
 }
 
 export interface FinancialRow extends OrgRef {
@@ -175,6 +221,8 @@ export interface ImpactDashboardData {
   risks: RiskRow[];
   collaboration: CollaborationRow[];
   sdg: SdgRow[];
+  documents: DocumentRow[];
+  links: LinkRow[];
 }
 
 /** "28.6045, 77.2090" or "28.6045,77.2090" — first plausible lat/lng pair found; anything else
@@ -190,11 +238,26 @@ function parseGps(raw: string): { lat: number; lng: number } | null {
 
 export async function getImpactDashboardData(user: AppUser): Promise<ImpactDashboardData> {
   const prismaOrgs = await prisma.organisation.findMany({ where: orgScopeWhere(user), orderBy: { name: "asc" } });
-  const submissions = await prisma.submission.findMany({
-    where: { organisationId: { in: prismaOrgs.map((o) => o.id) } },
-    orderBy: { updatedAt: "desc" },
-  });
+  const orgIds = prismaOrgs.map((o) => o.id);
+  const [submissions, attachments, schema] = await Promise.all([
+    prisma.submission.findMany({ where: { organisationId: { in: orgIds } }, orderBy: { updatedAt: "desc" } }),
+    prisma.attachment.findMany({ where: { organisationId: { in: orgIds } }, include: { uploadedBy: { select: { name: true } } }, orderBy: { uploadedAt: "desc" } }),
+    getActiveSchemaVersion(),
+  ]);
   const submissionByOrg = new Map(submissions.map((s) => [s.organisationId, s]));
+  const attachmentsByOrg = new Map<string, typeof attachments>();
+  for (const a of attachments) {
+    const list = attachmentsByOrg.get(a.organisationId) ?? [];
+    list.push(a);
+    attachmentsByOrg.set(a.organisationId, list);
+  }
+  const sectionLabelByKey = new Map<string, string>();
+  const fieldLabelByKey = new Map<string, Map<string, string>>();
+  for (const s of schema?.sections ?? []) {
+    const key = sectionKeyFromCode(s.code);
+    sectionLabelByKey.set(key, `${s.code}. ${s.title}`);
+    fieldLabelByKey.set(key, new Map(s.questions.map((q) => [q.fieldKey, q.label])));
+  }
 
   const data: ImpactDashboardData = {
     orgs: [],
@@ -215,6 +278,8 @@ export async function getImpactDashboardData(user: AppUser): Promise<ImpactDashb
     risks: [],
     collaboration: [],
     sdg: [],
+    documents: [],
+    links: [],
   };
 
   for (const org of prismaOrgs) {
@@ -238,9 +303,45 @@ export async function getImpactDashboardData(user: AppUser): Promise<ImpactDashb
       submissionStatus,
       cumulativeGrantReceived: grantReceived,
       cumulativeExpenditure: num(a1.cumulativeExpenditure),
+      submissionId: submission?.id ?? null,
     };
     data.orgs.push(ref);
+
+    for (const a of attachmentsByOrg.get(org.id) ?? []) {
+      data.documents.push({
+        ...ref,
+        attachmentId: a.id,
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+        sectionId: a.sectionId,
+        sectionLabel: sectionLabelByKey.get(a.sectionId) ?? a.sectionId,
+        documentType: a.documentType,
+        uploadedByName: a.uploadedBy.name,
+        uploadedAt: a.uploadedAt.toISOString(),
+      });
+    }
+
     if (!submission) continue; // nothing further to extract — honest empty contribution
+
+    // Grantee-pasted links, anywhere in this submission's answers (item 8) — scanned once
+    // per org rather than per section, since a link can live in any evidence-type cell.
+    for (const [sectionKey, sectionAnswers] of Object.entries(answers)) {
+      if (!sectionAnswers || typeof sectionAnswers !== "object") continue;
+      for (const [fieldKey, value] of Object.entries(sectionAnswers as Record<string, unknown>)) {
+        const found: string[] = [];
+        collectLinks(value, found);
+        for (const url of found) {
+          data.links.push({
+            ...ref,
+            url,
+            sectionId: sectionKey,
+            sectionLabel: sectionLabelByKey.get(sectionKey) ?? sectionKey,
+            fieldLabel: fieldLabelByKey.get(sectionKey)?.get(fieldKey) ?? fieldKey,
+          });
+        }
+      }
+    }
 
     // Section 2 — Financial Statement
     const a2 = record(answers.a2);
@@ -508,5 +609,7 @@ export function filterImpactDashboardData(data: ImpactDashboardData, filters: Im
     risks: byProgramme(data.risks),
     collaboration: byOrg(data.collaboration),
     sdg: byOrg(data.sdg),
+    documents: byOrg(data.documents),
+    links: byOrg(data.links),
   };
 }

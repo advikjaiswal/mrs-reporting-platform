@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { INDIA_OUTLINE_PATH, stateXY } from "@/lib/india-geo";
-import { SERIES } from "@/lib/chart-colors";
+import dynamic from "next/dynamic";
 
 interface NationalDatum {
   state: string;
   count: number;
 }
-
 interface StateCallout {
   state: string;
   districts: number;
@@ -16,83 +13,21 @@ interface StateCallout {
 }
 
 type IndiaMapProps =
-  | { mode: "national"; data: NationalDatum[]; legendLabel?: string; onStateClick?: (state: string) => void }
+  | { mode: "national"; data: NationalDatum[]; legendLabel?: string; onStateClick?: (state: string) => void; selectedState?: string }
   | { mode: "state"; callouts: StateCallout[] };
 
-const SIZE_STEPS = [
-  { max: 2, r: 4, label: "1–2" },
-  { max: 5, r: 6, label: "3–5" },
-  { max: 10, r: 8, label: "6–10" },
-  { max: Infinity, r: 11, label: ">10" },
-];
-
-function radiusFor(count: number) {
-  return SIZE_STEPS.find((s) => count <= s.max)?.r ?? 11;
-}
+/**
+ * Thin wrapper — the real Leaflet implementation (lib "leaflet"/"react-leaflet") lives in
+ * leaflet-india-map.tsx and is dynamically imported with `ssr: false`, since Leaflet touches
+ * `window` at module load and can't run on the server. Same prop contract as the old
+ * stylized-SVG version this replaces, so every existing call site (the real Impact Dashboard,
+ * the real app's Portfolio page, and the public mock pages) keeps working unchanged.
+ */
+const LeafletIndiaMap = dynamic(() => import("./leaflet-india-map").then((m) => m.LeafletIndiaMap), {
+  ssr: false,
+  loading: () => <div className="flex h-[280px] items-center justify-center rounded-md border border-border bg-muted/30 text-xs text-muted-foreground">Loading map…</div>,
+});
 
 export function IndiaMap(props: IndiaMapProps) {
-  const [hovered, setHovered] = useState<string | null>(null);
-
-  return (
-    <div className="flex flex-wrap items-center gap-4">
-      <svg viewBox="0 0 100 100" className="h-[180px] w-auto flex-1" role="img" aria-label="Map of India showing programme coverage by state">
-        <path d={INDIA_OUTLINE_PATH} fill="var(--muted)" stroke="var(--border)" strokeWidth={0.6} />
-        {props.mode === "national" &&
-          props.data.map((d) => {
-            const { x, y } = stateXY(d.state);
-            const r = radiusFor(d.count);
-            return (
-              <g
-                key={d.state}
-                onMouseEnter={() => setHovered(d.state)}
-                onMouseLeave={() => setHovered(null)}
-                onClick={() => props.mode === "national" && props.onStateClick?.(d.state)}
-                className={props.onStateClick ? "cursor-pointer" : undefined}
-              >
-                <circle cx={x} cy={y} r={r / 4} fill={SERIES.planned} fillOpacity={hovered === d.state ? 0.95 : 0.7} stroke="var(--card)" strokeWidth={0.6} />
-                {hovered === d.state && (
-                  <text x={x} y={y - r / 4 - 2} textAnchor="middle" fontSize={3.2} fill="var(--foreground)">
-                    {d.state} · {d.count}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        {props.mode === "state" &&
-          props.callouts.map((c) => {
-            const { x, y } = stateXY(c.state);
-            return (
-              <g key={c.state}>
-                <circle cx={x} cy={y} r={2.2} fill={SERIES.planned} stroke="var(--card)" strokeWidth={0.6} />
-              </g>
-            );
-          })}
-      </svg>
-
-      {props.mode === "national" && (
-        <div className="shrink-0 space-y-1.5">
-          <p className="text-[11px] font-medium text-muted-foreground">{props.legendLabel ?? "Number of programmes"}</p>
-          {SIZE_STEPS.map((s) => (
-            <div key={s.label} className="flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span className="inline-block shrink-0 rounded-full" style={{ width: s.r, height: s.r, backgroundColor: SERIES.planned, opacity: 0.7 }} />
-              {s.label}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {props.mode === "state" && (
-        <div className="shrink-0 space-y-2">
-          {props.callouts.map((c) => (
-            <div key={c.state} className="rounded-md border border-border bg-card px-3 py-1.5 text-xs">
-              <p className="font-medium text-foreground">{c.state}</p>
-              <p className="text-muted-foreground">
-                {c.districts} district{c.districts !== 1 ? "s" : ""} · {c.programmes} programme{c.programmes !== 1 ? "s" : ""}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <LeafletIndiaMap {...props} />;
 }
