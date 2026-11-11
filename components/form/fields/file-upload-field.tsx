@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UploadCloud, FileCheck2, X, Link2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+
+const ATTACHMENT_ID_RE = /^\/api\/attachments\/([^/?]+)$/;
 
 /**
  * `onUpload` is optional so this stays a drop-in no-op everywhere it was
@@ -28,6 +30,29 @@ export function FileUploadField({
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // `fileName` previously only got set by an in-session upload (handleFileSelected), so a
+  // page reload with an already-uploaded `value` showed the empty "click to select a file"
+  // state even though the attachment was safely stored — the file looked like it had never
+  // been attached. Fetch its real name once per `value` so a reload shows it correctly.
+  useEffect(() => {
+    if (!value) {
+      setFileName(null);
+      return;
+    }
+    const match = ATTACHMENT_ID_RE.exec(value);
+    if (!match) return; // a plain pasted hyperlink, not an uploaded attachment — nothing to look up
+    let cancelled = false;
+    fetch(`/api/attachments/${match[1]}/meta`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.filename) setFileName(data.filename);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [value]);
+
   async function handleFileSelected(file: File | undefined) {
     if (!file) return;
     setFileName(file.name);
@@ -45,7 +70,7 @@ export function FileUploadField({
     }
   }
 
-  const hasRealUpload = Boolean(onUpload && value && fileName);
+  const hasRealUpload = Boolean(onUpload && value);
 
   return (
     <div className="max-w-sm space-y-2">
@@ -58,6 +83,24 @@ export function FileUploadField({
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
             <span className="text-xs font-medium text-foreground">Uploading…</span>
           </>
+        ) : hasRealUpload ? (
+          <>
+            <FileCheck2 className="size-5 text-[#0ca30c]" />
+            <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+              {fileName ?? "Attached file"}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFileName(null);
+                  onChange?.("");
+                }}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          </>
         ) : fileName ? (
           <>
             <FileCheck2 className="size-5 text-[#0ca30c]" />
@@ -68,7 +111,6 @@ export function FileUploadField({
                 onClick={(e) => {
                   e.stopPropagation();
                   setFileName(null);
-                  if (onUpload) onChange?.("");
                 }}
                 className="text-muted-foreground hover:text-foreground"
               >
