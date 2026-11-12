@@ -15,6 +15,7 @@ import { reportEmailRecipients } from "@/lib/email";
 import { ConfirmSubmitButton } from "../forms/confirm-submit-button";
 import { EditableEmailCell } from "./editable-email-cell";
 import { SendResetLinkButton } from "./send-reset-link-button";
+import { RejectOrgButton } from "./reject-org-button";
 
 /** Review item #7 — "change it to admin and super admin only": VIC_ADMIN ("Admin") and
  *  SUPER_ADMIN manage accounts; Partner Org never does, regardless of any flag. */
@@ -30,7 +31,7 @@ export default async function UsersAdminPage() {
 
   const [users, orgs] = await Promise.all([
     prisma.user.findMany({ where: userWhere, orderBy: [{ role: "asc" }, { name: "asc" }], include: { organisation: { select: { name: true, slug: true } } } }),
-    prisma.organisation.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, verified: true, slug: true } }),
+    prisma.organisation.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, verificationStatus: true, rejectionReason: true, slug: true } }),
   ]);
 
   return (
@@ -169,17 +170,25 @@ export default async function UsersAdminPage() {
                 <TableRow key={o.id}>
                   <TableCell className="font-medium">{o.name}</TableCell>
                   <TableCell>
-                    {o.verified ? <Badge variant="outline" className="text-[#0ca30c]">Verified</Badge> : <Badge variant="outline" className="text-amber-600">Unverified</Badge>}
+                    {o.verificationStatus === "VERIFIED" && <Badge variant="outline" className="text-[#0ca30c]">Verified</Badge>}
+                    {o.verificationStatus === "PENDING" && <Badge variant="outline" className="text-amber-600">Pending</Badge>}
+                    {o.verificationStatus === "REJECTED" && (
+                      <div className="flex flex-col gap-0.5">
+                        <Badge variant="outline" className="text-destructive w-fit">Rejected</Badge>
+                        {o.rejectionReason && <span className="text-[11px] text-muted-foreground">{o.rejectionReason}</span>}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      {!o.verified && (
+                      {o.verificationStatus !== "VERIFIED" && (
                         <form action={verifyOrgAction.bind(null, o.id)}>
                           <Button size="sm" variant="outline" type="submit">
                             Verify
                           </Button>
                         </form>
                       )}
+                      {o.verificationStatus === "PENDING" && <RejectOrgButton orgId={o.id} orgName={o.name} />}
                       {isSuperAdmin && (
                         <form action={deleteOrganisationAction.bind(null, o.id)}>
                           <ConfirmSubmitButton

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { auth } from "@/auth";
 import { LoginForm } from "./login-form";
 
@@ -23,6 +24,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
         <LoginForm callbackUrl={callbackUrl ?? "/app"} />
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          New organisation?{" "}
+          <Link href="/register" className="font-medium text-primary hover:underline">
+            Register here
+          </Link>
+        </p>
       </div>
     </div>
   );

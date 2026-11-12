@@ -18,7 +18,7 @@ function emptyBaseOrg(org: PrismaOrg): Organisation {
     states: org.states,
     districts: org.districts,
     orgType: org.orgType,
-    verified: org.verified,
+    verified: org.verificationStatus === "VERIFIED",
     orgStatus: "Ongoing",
     reportingYear: org.reportingYear,
     submissionStatus: "Not Started",

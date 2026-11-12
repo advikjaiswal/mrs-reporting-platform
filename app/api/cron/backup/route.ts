@@ -8,9 +8,10 @@ const RETENTION_DAYS = 30;
  * Checklist §8 "Set up automated backups and recovery procedures." There's no pg_dump
  * binary available in a Vercel serverless function, so this isn't a binary Postgres
  * backup — it's a timestamped JSON snapshot of every table that holds real user data
- * (passwordHash and the password-reset token fields deliberately excluded — both are
- * bearer credentials, no different from a password itself, and have no place in a backup
- * file), written to the same Blob store the app already uses. Good enough to recover
+ * (passwordHash, the password-reset token fields, and the org self-registration token
+ * deliberately excluded — all three are bearer credentials, no different from a password
+ * itself, and have no place in a backup file), written to the same Blob store the app
+ * already uses. Good enough to recover
  * submissions/orgs/audit history from if the database is ever lost; not a substitute for
  * Neon's own point-in-time recovery on paid plans.
  *
@@ -43,7 +44,10 @@ export async function GET(request: Request) {
   }
 
   const [organisations, users, programmes, reportingPeriods, submissions, attachments, formSchemaVersions, auditLogs] = await Promise.all([
-    prisma.organisation.findMany(),
+    // registrationToken is a bearer credential too — anyone holding it can create a
+    // PARTNER_ORG account for that org (app/register/status/[token]) — same reasoning as
+    // excluding User.resetToken below.
+    prisma.organisation.findMany({ omit: { registrationToken: true } }),
     prisma.user.findMany({ omit: { passwordHash: true, resetToken: true, resetTokenExpiresAt: true } }),
     prisma.programme.findMany(),
     prisma.reportingPeriod.findMany(),

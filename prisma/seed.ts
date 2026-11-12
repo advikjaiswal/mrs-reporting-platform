@@ -168,7 +168,7 @@ async function main() {
         thematicAreas: o.thematicAreas.map((t) => THEMATIC_MAP[t]),
         states: [...o.states],
         districts: [...o.districts],
-        verified: true,
+        verificationStatus: "VERIFIED",
         verifiedAt: new Date(),
         verifiedById: superAdmin.id,
       },

@@ -1,6 +1,5 @@
 "use server";
 
-import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db/client";
@@ -8,10 +7,10 @@ import { requireSessionOrThrow } from "@/lib/authz/session";
 import { canAccessOrg, canManageUsers } from "@/lib/authz/scope";
 import { logAudit } from "@/lib/audit";
 import { generateAndSendReportEmail } from "@/lib/report-email";
-import { sendEmail, type SendEmailResult } from "@/lib/email";
+import type { SendEmailResult } from "@/lib/email";
+import { issuePasswordResetToken } from "@/lib/password-reset";
+import { uniqueOrgSlug } from "@/lib/org-slug";
 import type { Role } from "@prisma/client";
-
-const RESET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Review item #7 — user/account administration is VIC_ADMIN ("Admin") and Super Admin only. */
 async function requireUserManager() {
@@ -75,13 +74,31 @@ export async function toggleUserActiveAction(userId: string, active: boolean) {
 
 export async function verifyOrgAction(orgId: string) {
   const session = await requireUserManager();
-  await prisma.organisation.update({ where: { id: orgId }, data: { verified: true, verifiedAt: new Date(), verifiedById: session.user.id } });
+  // Works from PENDING or REJECTED — an admin can change their mind later without a
+  // separate "un-reject" action; clearing rejectionReason so a later rejection (if it ever
+  // happens again) doesn't show a stale reason from last time.
+  await prisma.organisation.update({
+    where: { id: orgId },
+    data: { verificationStatus: "VERIFIED", rejectionReason: null, verifiedAt: new Date(), verifiedById: session.user.id },
+  });
   await logAudit({ actorId: session.user.id, organisationId: orgId, action: "ORG_VERIFY", entityType: "Organisation", entityId: orgId });
   revalidatePath("/app/admin/users");
 }
 
-function slugify(name: string): string {
-  return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "org";
+/** Client follow-up — organisation self-registration + approval workflow's reject path.
+ *  Same manage-users gate as every other admin action here. No "un-reject" — verifyOrgAction
+ *  itself already works from REJECTED, so approving later is just clicking Verify. */
+export async function rejectOrgAction(orgId: string, reason: string) {
+  const session = await requireUserManager();
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) throw new Error("A reason is required so the organisation knows what to fix.");
+
+  await prisma.organisation.update({
+    where: { id: orgId },
+    data: { verificationStatus: "REJECTED", rejectionReason: trimmedReason },
+  });
+  await logAudit({ actorId: session.user.id, organisationId: orgId, action: "ORG_REJECT", entityType: "Organisation", entityId: orgId, after: { reason: trimmedReason } });
+  revalidatePath("/app/admin/users");
 }
 
 /** Client follow-up — "how do we add an organisation while creating a temporary
@@ -104,13 +121,7 @@ export async function createOrganisationAction(formData: FormData) {
 
   if (!name || !orgType) throw new Error("Organisation name and type are required.");
 
-  const base = slugify(name);
-  let slug = base;
-  let suffix = 2;
-  while (await prisma.organisation.findUnique({ where: { slug } })) {
-    slug = `${base}-${suffix++}`;
-  }
-
+  const slug = await uniqueOrgSlug(name);
   const org = await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states } });
   await logAudit({ actorId: session.user.id, organisationId: org.id, action: "ORG_CREATE", entityType: "Organisation", entityId: org.id, after: { name, slug } });
   revalidatePath("/app/admin/users");
@@ -272,17 +283,7 @@ export async function sendPasswordResetLinkAction(userId: string, origin: string
     throw new Error("Forbidden: Admins can only manage Partner Organisation accounts.");
   }
 
-  const token = randomBytes(32).toString("hex");
-  await prisma.user.update({ where: { id: userId }, data: { resetToken: token, resetTokenExpiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) } });
-
-  const link = `${origin}/reset-password/${token}`;
-  const emailResult = await sendEmail({
-    to: target.email,
-    subject: "Reset your MRS Reporting Platform password",
-    html: `<p>Hi ${target.name},</p><p>Use the link below to set a new password. It expires in 24 hours and can only be used once.</p><p><a href="${link}">${link}</a></p><p>If you didn't expect this, you can ignore this email.</p>`,
-  });
-
-  await logAudit({ actorId: session.user.id, action: "PASSWORD_RESET_LINK_SENT", entityType: "User", entityId: userId, after: { emailSent: emailResult.sent } });
+  const result = await issuePasswordResetToken({ id: userId, name: target.name, email: target.email }, origin, session.user.id);
   revalidatePath("/app/admin/users");
-  return { link, email: emailResult };
+  return result;
 }
