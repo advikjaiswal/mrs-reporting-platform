@@ -8,6 +8,7 @@ import { canEditOrg } from "@/lib/authz/scope";
 import { logAudit } from "@/lib/audit";
 import { notifyRoles, notifyOrgPartners } from "@/lib/notify";
 import { uploadDocument } from "@/lib/blob";
+import { protectCompletedSections } from "@/lib/submission-locking";
 
 type Answers = Record<string, Record<string, unknown>>;
 type Completion = Record<string, string>;
@@ -25,35 +26,17 @@ async function assertEditable(orgId: string, submissionId?: string) {
   return { session, org, existing };
 }
 
-/**
- * Checklist #4/#5 follow-up — "locking filled section is fine but unfilled section should be
- * editable and submittable for organisations." A SUBMITTED report is no longer locked
- * all-or-nothing: a section that was already "Completed" at submission time stays locked
- * (the authoritative server copy is restored over whatever the client sent, so a stale/
- * tampered client can never change a completed section); any section that was still
- * Pending/Partial stays open for the organisation to keep filling in and saving — no Super
- * Admin "return for correction" needed just to finish what was never done. A Super Admin can
- * still fully lock a report (status LOCKED, see above) or reopen an already-completed section
- * via returnSubmissionAction when something genuinely needs correcting.
- */
-function protectCompletedSections(
-  incomingAnswers: Answers,
-  incomingCompletion: Completion,
-  existing: { answers: unknown; sectionCompletion: unknown; status: string } | null
-): { answers: Answers; completion: Completion } {
-  if (!existing || existing.status !== "SUBMITTED") return { answers: incomingAnswers, completion: incomingCompletion };
-  const existingAnswers = (existing.answers as Answers) ?? {};
-  const existingCompletion = (existing.sectionCompletion as Completion) ?? {};
-  const answers: Answers = { ...incomingAnswers };
-  const completion: Completion = { ...incomingCompletion };
-  for (const [sectionKey, status] of Object.entries(existingCompletion)) {
-    if (status === "Completed") {
-      answers[sectionKey] = existingAnswers[sectionKey] ?? {};
-      completion[sectionKey] = "Completed";
-    }
-  }
-  return { answers, completion };
-}
+// Checklist #4/#5 follow-up — "locking filled section is fine but unfilled section should be
+// editable and submittable for organisations." A SUBMITTED report is no longer locked
+// all-or-nothing: a section that was already "Completed" at submission time stays locked
+// (the authoritative server copy is restored over whatever the client sent, so a stale/
+// tampered client can never change a completed section); any section that was still
+// Pending/Partial stays open for the organisation to keep filling in and saving — no Super
+// Admin "return for correction" needed just to finish what was never done. A Super Admin can
+// still fully lock a report (status LOCKED, see above) or reopen an already-completed section
+// via returnSubmissionAction when something genuinely needs correcting.
+// Implementation + tests: lib/submission-locking.ts (pulled out of this "use server" file,
+// which can only export async functions, so the sync core logic couldn't be unit-tested here).
 
 export async function saveDraftAction(
   orgId: string,

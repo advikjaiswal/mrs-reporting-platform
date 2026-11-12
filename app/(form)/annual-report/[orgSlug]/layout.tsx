@@ -14,7 +14,14 @@ export default function AnnualReportLayout({ children }: { children: React.React
   const [customOrg, setCustomOrg] = useState<CustomOrgRecord | null>(null);
   const [checked, setChecked] = useState(false);
 
+  // getCustomOrgBySlug reads localStorage, unavailable during SSR — a lazy useState
+  // initializer would run on the server too (App Router "use client" components are still
+  // SSR'd), returning null there while a guarded client-only initializer would compute the
+  // real value immediately on hydration, mismatching the server HTML. Deferring to an effect
+  // (server and first client render both show null/"Loading…", then this fills in) is the
+  // hydration-safe version of this, not a lint false positive to code around.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!seedOrg) setCustomOrg(getCustomOrgBySlug(orgSlug));
     setChecked(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

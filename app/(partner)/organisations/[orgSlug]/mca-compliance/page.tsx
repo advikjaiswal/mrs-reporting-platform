@@ -26,8 +26,12 @@ export default function OrgMcaCompliancePage() {
   const org = liveGetOrgBySlug(dataset, orgSlug);
   const [a1, setA1] = useState<Record<string, unknown> | null>(null);
 
+  // readStoredSubmission reads localStorage, unavailable during SSR — see the layout for
+  // this route group for the full reasoning on why this needs an effect, not a lazy
+  // useState initializer (hydration mismatch risk).
   useEffect(() => {
     const stored = readStoredSubmission(orgSlug);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setA1((stored?.answers.a1 as Record<string, unknown>) ?? null);
   }, [orgSlug]);
 

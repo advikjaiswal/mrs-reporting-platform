@@ -43,6 +43,11 @@ export function AttachmentActions({ id, filename, mimeType }: { id: string; file
               mimeType === PREVIEWABLE_PDF ? (
                 <iframe src={viewUrl} title={filename} className="h-[75vh] w-full" />
               ) : (
+                // next/image needs known dimensions (or `fill` + a sized container) and optimizes/
+                // resizes — wrong fit for an arbitrary already-uploaded file of unknown dimensions
+                // being shown at its actual resolution in a responsive preview dialog, not a
+                // thumbnail. Low-traffic internal preview, not an LCP-critical path.
+                // eslint-disable-next-line @next/next/no-img-element
                 <img src={viewUrl} alt={filename} className="mx-auto max-h-[75vh] max-w-full object-contain" />
               )
             ) : (

@@ -37,6 +37,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             where: { id: user.id },
             data: { failedLoginAttempts: attempts, lockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null },
           });
+          // Audit gap fix — LOGIN_FAILED existed in the enum but was never written, so a
+          // brute-force pattern left no trail once failedLoginAttempts reset on the next
+          // successful login. Attributed to the target account (the only valid actorId
+          // available here — AuditLog.actorId is a required FK, so an unknown email below
+          // can't be logged this way; a known account's wrong-password attempts are the
+          // actual threat this closes visibility on).
+          await logAudit({ actorId: user.id, action: "LOGIN_FAILED", entityType: "User", entityId: user.id, after: { attempts, locked: attempts >= 5 } });
           return null;
         }
 

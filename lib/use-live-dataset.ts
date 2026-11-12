@@ -123,7 +123,15 @@ export function useLiveDataset(): { dataset: Dataset; liveOrgIds: Set<string>; r
   const [state, setState] = useState<{ dataset: Dataset; liveOrgIds: Set<string> }>(() => ({ dataset: seedDataset(), liveOrgIds: new Set() }));
   const [ready, setReady] = useState(false);
 
+  // Deliberately not a lazy useState initializer: buildLiveDataset() reads localStorage,
+  // which doesn't exist during SSR — this can only run after mount. `ready` is part of this
+  // hook's public contract across ~10 consumer pages (distinguishes "seed data, haven't
+  // checked localStorage yet" from "checked, this is live"), so changing the mechanism here
+  // (e.g. useSyncExternalStore) without live-testing every consumer risks a regression this
+  // session can't verify without a browser. One-time, SSR-incompatible hydration read, not an
+  // accidental cascading-render bug.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setState(buildLiveDataset());
     setReady(true);
   }, []);

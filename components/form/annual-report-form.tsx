@@ -58,11 +58,17 @@ export function AnnualReportForm({
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [guidanceCollapsed, setGuidanceCollapsed] = useState(false);
 
+  // Deliberately not a lazy useState initializer: localStorage doesn't exist during SSR, so
+  // this can only run after mount. The `loaded` flag below exists precisely because of that —
+  // it blocks the save-back effect from firing with blank initial state before this read
+  // completes, which would otherwise silently overwrite a real saved submission with nothing.
+  // Justified: a one-time, SSR-incompatible hydration read, not an accidental cascading-render bug.
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
       if (raw) {
         const stored = parseStoredSubmission(raw);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setAnswers(stored.answers);
         setSubmitted(stored.submitted);
       }
@@ -70,7 +76,6 @@ export function AnnualReportForm({
       // ignore corrupt/unavailable storage — form just starts blank
     }
     setLoaded(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
   useEffect(() => {

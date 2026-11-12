@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { orgScopeWhere, type AppUser } from "@/lib/authz/scope";
-import { getScopedOrgSummaries, CURRENT_FY_LABEL, type RealOrgSummary } from "./organisations";
+import { CURRENT_FY_LABEL, type RealOrgSummary } from "./organisations";
 import { getActiveSchemaVersion, mcaCompletion } from "./forms";
 
 function average(values: number[]): number {

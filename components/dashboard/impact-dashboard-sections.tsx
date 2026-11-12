@@ -13,7 +13,6 @@ import { AttachmentActions } from "./attachment-actions";
 import { Button } from "@/components/ui/button";
 import { DonutChart } from "@/components/charts/donut-chart";
 import { RankedBarChart } from "@/components/charts/ranked-bar-chart";
-import { GroupedBarChart } from "@/components/charts/grouped-bar-chart";
 import { StackedBarChart } from "@/components/charts/stacked-bar-chart";
 import { formatCr, formatPercent } from "@/lib/format";
 import { SERIES, STATUS, ICON_ACCENTS, SEQUENTIAL } from "@/lib/chart-colors";

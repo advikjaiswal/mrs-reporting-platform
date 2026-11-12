@@ -35,10 +35,13 @@ export function FileUploadField({
   // state even though the attachment was safely stored — the file looked like it had never
   // been attached. Fetch its real name once per `value` so a reload shows it correctly.
   useEffect(() => {
-    if (!value) {
-      setFileName(null);
-      return;
-    }
+    // No synchronous setState-on-every-value-change here: every path that actually clears
+    // `value` (the remove button below) already resets `fileName` itself, synchronously, in
+    // direct response to that click — not through this effect. This effect exists solely for
+    // the async metadata fetch below, which setState's inside a .then(), not in the effect
+    // body itself, so it isn't the cascading-render pattern react-hooks/set-state-in-effect
+    // flags.
+    if (!value) return;
     const match = ATTACHMENT_ID_RE.exec(value);
     if (!match) return; // a plain pasted hyperlink, not an uploaded attachment — nothing to look up
     let cancelled = false;
