@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileEdit, Users, Target, TrendingUp, IndianRupee, FolderKanban, Download } from "lucide-react";
-import { prisma } from "@/lib/db/client";
 import { Topbar } from "@/components/shell/topbar";
 import { KpiRow } from "@/components/dashboard/kpi-row";
 import { KpiStatCard } from "@/components/dashboard/kpi-stat-card";
@@ -18,6 +17,7 @@ import { formatCr, formatIndianNumber, formatPercent } from "@/lib/format";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { getScopedOrgBySlug, canEditRealOrg } from "@/lib/data/organisations";
 import { getOrgChartData } from "@/lib/data/dashboard-charts";
+import { projectCountsFromAnswers } from "@/lib/data/project-counts";
 import { InternalNotesCard } from "@/components/dashboard/internal-notes-card";
 import { saveInternalNotesAction } from "@/app/app/admin/actions";
 import type { FinancialCategory } from "@/types";
@@ -36,12 +36,13 @@ export default async function RealOrgDetailPage({ params }: { params: Promise<{ 
   const hasImpact = charts && charts.impactByLevel.some((l) => l.observed > 0 || l.anticipated > 0);
 
   // Checklist follow-up #4 — "the number of projects, whether ongoing or completed, does
-  // not show" on the org dashboard (the Portfolio page already had this; this page didn't).
-  const [totalProgrammes, ongoingProgrammes, completedProgrammes] = await Promise.all([
-    prisma.programme.count({ where: { organisationId: org.id } }),
-    prisma.programme.count({ where: { organisationId: org.id, status: { in: ["ONGOING", "EXTENDED"] } } }),
-    prisma.programme.count({ where: { organisationId: org.id, status: "COMPLETED" } }),
-  ]);
+  // not show" on the org dashboard. Was prisma.programme.count(...) — switched to the same
+  // a3.projects source the Impact Dashboard already uses (lib/data/project-counts.ts),
+  // since nothing in the real submission flow ever writes a Programme row, so that count
+  // showed 0 forever for any org added after the initial seed. Client-confirmed call: this
+  // visibly zeroes out the old seed-data numbers for existing demo orgs that have no real
+  // Section 3 submission data, in exchange for the count actually working going forward.
+  const { total: totalProgrammes, ongoing: ongoingProgrammes, completed: completedProgrammes } = projectCountsFromAnswers(submission?.answers);
 
   return (
     <>

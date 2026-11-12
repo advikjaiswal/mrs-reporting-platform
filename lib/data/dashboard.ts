@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { orgScopeWhere, type AppUser } from "@/lib/authz/scope";
 import { CURRENT_FY_LABEL, type RealOrgSummary } from "./organisations";
 import { getActiveSchemaVersion, mcaCompletion } from "./forms";
+import { aggregateProjectCounts } from "./project-counts";
 
 function average(values: number[]): number {
   if (values.length === 0) return 0;
@@ -17,7 +18,6 @@ function average(values: number[]): number {
  */
 export async function getPortfolioKpis(summaries: RealOrgSummary[]) {
   const orgs = summaries.map((s) => s.org);
-  const orgIds = orgs.map((o) => o.id);
 
   const totalGrantReceived = orgs.reduce((s, o) => s + o.grant.cumulativeReceived, 0);
   const totalExpenditure = orgs.reduce((s, o) => s + o.grant.cumulativeExpenditure, 0);
@@ -29,15 +29,13 @@ export async function getPortfolioKpis(summaries: RealOrgSummary[]) {
   const inProgress = orgs.filter((o) => o.submissionStatus === "In Progress").length;
   const notStarted = orgs.filter((o) => o.submissionStatus === "Not Started").length;
 
-  const programmeCount = await prisma.programme.count({ where: { organisationId: { in: orgIds } } });
-  const ongoingProgrammes = await prisma.programme.count({ where: { organisationId: { in: orgIds }, status: { in: ["ONGOING", "EXTENDED"] } } });
-  const completedProgrammes = await prisma.programme.count({ where: { organisationId: { in: orgIds }, status: "COMPLETED" } });
+  const projectCounts = aggregateProjectCounts(summaries.map((s) => s.submission?.answers));
 
   return {
     totalOrganisations: orgs.length,
-    totalProgrammes: programmeCount,
-    ongoingProgrammes,
-    completedProgrammes,
+    totalProgrammes: projectCounts.total,
+    ongoingProgrammes: projectCounts.ongoing,
+    completedProgrammes: projectCounts.completed,
     totalGrantReceived,
     totalExpenditure,
     expenditurePctOfGrant: totalGrantReceived > 0 ? Math.round((totalExpenditure / totalGrantReceived) * 100) : 0,
