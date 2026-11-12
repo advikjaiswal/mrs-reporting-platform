@@ -52,3 +52,18 @@ export async function sendReportEmail(params: { subject: string; html: string; a
   if (error) return { sent: false, reason: error.message };
   return { sent: true, id: data?.id ?? "" };
 }
+
+export type SendEmailResult = { sent: true; id: string } | { sent: false; reason: string };
+
+/** Single-recipient send (the password reset link, for example) — same "not configured"
+ *  handling as sendReportEmail, just not tied to the fixed REPORT_EMAIL_RECIPIENTS list. */
+export async function sendEmail(params: { to: string; subject: string; html: string }): Promise<SendEmailResult> {
+  const resend = getResendClient();
+  if (!resend) return { sent: false, reason: "RESEND_API_KEY is not set yet — email delivery is wired up but inactive." };
+
+  const from = process.env.REPORT_EMAIL_FROM ?? "MRS Reporting Platform <onboarding@resend.dev>";
+  const { data, error } = await resend.emails.send({ from, to: [params.to], subject: params.subject, html: params.html });
+
+  if (error) return { sent: false, reason: error.message };
+  return { sent: true, id: data?.id ?? "" };
+}

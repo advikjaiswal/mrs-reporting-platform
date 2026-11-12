@@ -9,10 +9,12 @@ import { Label } from "@/components/ui/label";
 import { requireSessionOrRedirect } from "@/lib/authz/session";
 import { prisma } from "@/lib/db/client";
 import { ROLE_LABEL } from "@/components/shell/real-nav-config";
-import { createUserAction, createOrganisationAction, toggleUserActiveAction, deleteUserAction, verifyOrgAction } from "../actions";
+import { createUserAction, createOrganisationAction, toggleUserActiveAction, deleteUserAction, deleteOrganisationAction, verifyOrgAction } from "../actions";
 import { ReportEmailCard } from "@/components/dashboard/report-email-card";
 import { reportEmailRecipients } from "@/lib/email";
 import { ConfirmSubmitButton } from "../forms/confirm-submit-button";
+import { EditableEmailCell } from "./editable-email-cell";
+import { SendResetLinkButton } from "./send-reset-link-button";
 
 /** Review item #7 — "change it to admin and super admin only": VIC_ADMIN ("Admin") and
  *  SUPER_ADMIN manage accounts; Partner Org never does, regardless of any flag. */
@@ -48,8 +50,8 @@ export default async function UsersAdminPage() {
               <Input id="orgType" name="orgType" placeholder="e.g. NGO, Trust" required />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="contactEmail">Contact email</Label>
-              <Input id="contactEmail" name="contactEmail" type="email" required />
+              <Label htmlFor="contactEmail">Contact email (optional)</Label>
+              <Input id="contactEmail" name="contactEmail" type="email" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="contactPhone">Contact phone</Label>
@@ -170,13 +172,27 @@ export default async function UsersAdminPage() {
                     {o.verified ? <Badge variant="outline" className="text-[#0ca30c]">Verified</Badge> : <Badge variant="outline" className="text-amber-600">Unverified</Badge>}
                   </TableCell>
                   <TableCell>
-                    {!o.verified && (
-                      <form action={verifyOrgAction.bind(null, o.id)}>
-                        <Button size="sm" variant="outline" type="submit">
-                          Verify
-                        </Button>
-                      </form>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {!o.verified && (
+                        <form action={verifyOrgAction.bind(null, o.id)}>
+                          <Button size="sm" variant="outline" type="submit">
+                            Verify
+                          </Button>
+                        </form>
+                      )}
+                      {isSuperAdmin && (
+                        <form action={deleteOrganisationAction.bind(null, o.id)}>
+                          <ConfirmSubmitButton
+                            type="submit"
+                            size="sm"
+                            variant="destructive"
+                            confirmText={`Permanently delete "${o.name}" and every user, submission, and document under it? This can't be undone.`}
+                          >
+                            Delete
+                          </ConfirmSubmitButton>
+                        </form>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -222,7 +238,9 @@ export default async function UsersAdminPage() {
                         {group.users.map((u) => (
                           <TableRow key={u.id}>
                             <TableCell className="font-medium">{u.name}</TableCell>
-                            <TableCell className="text-muted-foreground">{u.email}</TableCell>
+                            <TableCell>
+                              <EditableEmailCell userId={u.id} email={u.email} />
+                            </TableCell>
                             <TableCell>
                               <Badge variant="secondary">{ROLE_LABEL[u.role]}</Badge>
                             </TableCell>
@@ -232,13 +250,14 @@ export default async function UsersAdminPage() {
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <SendResetLinkButton userId={u.id} />
                                 <form action={toggleUserActiveAction.bind(null, u.id, !u.active)}>
                                   <Button size="sm" variant="outline" type="submit" disabled={u.id === session.user.id}>
                                     {u.active ? "Deactivate" : "Reactivate"}
                                   </Button>
                                 </form>
-                                <form action={deleteUserAction.bind(null, u.id)}>
+                                <form action={deleteUserAction.bind(null, u.id, false)}>
                                   <ConfirmSubmitButton
                                     type="submit"
                                     size="sm"
@@ -249,6 +268,19 @@ export default async function UsersAdminPage() {
                                     Delete
                                   </ConfirmSubmitButton>
                                 </form>
+                                {isSuperAdmin && (
+                                  <form action={deleteUserAction.bind(null, u.id, true)}>
+                                    <ConfirmSubmitButton
+                                      type="submit"
+                                      size="sm"
+                                      variant="destructive"
+                                      disabled={u.id === session.user.id}
+                                      confirmText={`Force-delete ${u.name}'s account? This permanently erases their audit history and uploaded documents too, not just the account. Only do this for test/garbage data — use it to clean up an account the normal Delete refuses.`}
+                                    >
+                                      Force delete
+                                    </ConfirmSubmitButton>
+                                  </form>
+                                )}
                               </div>
                             </TableCell>
                           </TableRow>

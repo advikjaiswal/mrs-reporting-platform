@@ -43,7 +43,7 @@ model Organisation {
   slug            String         @unique
   name            String
   orgType         String
-  contactEmail    String
+  contactEmail    String?
   contactPhone    String?
   thematicAreas   ThematicArea[]
   states          String[]
@@ -89,6 +89,11 @@ model User {
   // row (not in-memory) so it holds up across Vercel's multiple serverless instances.
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
+  // Client follow-up — "an option from our end to send a grantee a password reset link if
+  // they lose access." A single-use, time-limited token (not reusing passwordHash/tempPassword,
+  // which are both already meaningful) — cleared once consumed, same as a typical forgot-password flow.
+  resetToken          String?   @unique
+  resetTokenExpiresAt DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -299,6 +304,9 @@ enum AuditAction {
   PERMISSION_CHANGE
   ORG_CREATE
   ORG_VERIFY
+  ORG_DELETE
+  PASSWORD_RESET_LINK_SENT
+  PASSWORD_RESET_COMPLETED
 }
 
 model AuditLog {

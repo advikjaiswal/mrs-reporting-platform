@@ -190,20 +190,24 @@ async function main() {
   }
 
   // --- VIC Admins (PRD §4.2 example allocation) ---
+  // Client-confirmed real addresses (round 3 feedback) — were the seed placeholders
+  // @vic.org (no .in) before this.
   await prisma.user.upsert({
-    where: { email: "nasrulla@vic.org" },
+    where: { email: "nasrulla@vic.org.in" },
     update: {},
-    create: { email: "nasrulla@vic.org", name: "Nasrulla", role: "VIC_ADMIN", passwordHash, thematicAreas: ["LIVELIHOODS"] },
+    create: { email: "nasrulla@vic.org.in", name: "Nasrulla", role: "VIC_ADMIN", passwordHash, thematicAreas: ["LIVELIHOODS"] },
   });
   await prisma.user.upsert({
-    where: { email: "chaitra@vic.org" },
+    // Client wrote "Chaitra.Rao@vic.org.in" — lowercased to match how every other email is
+    // stored and looked up (auth.ts lowercases the login input before querying).
+    where: { email: "chaitra.rao@vic.org.in" },
     update: {},
-    create: { email: "chaitra@vic.org", name: "Chaitra", role: "VIC_ADMIN", passwordHash, thematicAreas: ["EDUCATION"] },
+    create: { email: "chaitra.rao@vic.org.in", name: "Chaitra", role: "VIC_ADMIN", passwordHash, thematicAreas: ["EDUCATION"] },
   });
   await prisma.user.upsert({
-    where: { email: "aravind@vic.org" },
+    where: { email: "aravind@vic.org.in" },
     update: {},
-    create: { email: "aravind@vic.org", name: "Aravind", role: "VIC_ADMIN", passwordHash, thematicAreas: ["CONSERVATION_RESTORATION"] },
+    create: { email: "aravind@vic.org.in", name: "Aravind", role: "VIC_ADMIN", passwordHash, thematicAreas: ["CONSERVATION_RESTORATION"] },
   });
 
   // --- ZBL / RMF (view-only across their scope) ---
