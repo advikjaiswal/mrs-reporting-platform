@@ -99,61 +99,83 @@ function renumber(sections: EditableSection[]): EditableSection[] {
   return sections.map((s, i) => ({ ...s, code: String(i + 1) }));
 }
 
+/**
+ * /investigate finding — this used to be 15+ sequential, non-transactional writes (one
+ * FormSchemaVersion, one FormSectionDef create + one FormQuestionDef createMany PER
+ * section). getActiveSchemaVersion() picks whichever PUBLISHED row has the latest
+ * publishedAt — which is always the brand-new row, set at the very first write here, before
+ * any section/question exists yet. So a failure partway through this loop (a dropped
+ * connection — this session hit exactly that against Neon, twice, earlier today) left a
+ * half-built schema version sitting there AS the active one, silently breaking the Annual
+ * Report form for every organisation on the platform — missing sections, missing questions
+ * — until someone noticed and fixed the DB by hand. Now one atomic transaction: either the
+ * whole new version (fully built) replaces the old one, or nothing changes at all.
+ */
 async function publishNewVersion(authoredById: string, versionIdToArchive: string, sections: EditableSection[]) {
-  const current = await prisma.formSchemaVersion.findUniqueOrThrow({ where: { id: versionIdToArchive } });
-  const newVersionLabel = nextVersion(current.version);
-
-  const newVersion = await prisma.formSchemaVersion.create({
-    data: { version: newVersionLabel, status: "PUBLISHED", publishedAt: new Date(), authoredById },
-  });
-
   const renumbered = renumber(sections);
-  for (let i = 0; i < renumbered.length; i++) {
-    const section = renumbered[i];
-    const newSection = await prisma.formSectionDef.create({
-      data: {
-        schemaVersionId: newVersion.id,
-        order: i,
-        code: section.code,
-        title: section.title,
-        description: section.description,
-        legalBasis: section.legalBasis,
-        core: section.core,
-        mcaMandatory: section.mcaMandatory,
-        whatToInclude: section.whatToInclude,
-        whatNotToInclude: section.whatNotToInclude,
-        definitions: section.definitions,
-        requiredEvidence: section.requiredEvidence,
-      },
-    });
 
-    if (section.questions.length > 0) {
-      await prisma.formQuestionDef.createMany({
-        data: section.questions.map((q, qi) => ({
-          sectionId: newSection.id,
-          order: qi,
-          fieldKey: q.fieldKey,
-          label: q.label,
-          helpText: q.helpText,
-          type: q.type,
-          options: q.options,
-          wordLimit: q.wordLimit,
-          required: q.required,
-          mcaMandatory: q.mcaMandatory,
-          conditionalOn: q.conditionalOn,
-          columns: q.columns,
-          tierGate: q.tierGate,
-          numberOverride: q.numberOverride,
-          consumesLetterSlot: q.consumesLetterSlot,
-        })),
+  return prisma.$transaction(
+    async (tx) => {
+      const current = await tx.formSchemaVersion.findUniqueOrThrow({ where: { id: versionIdToArchive } });
+      const newVersionLabel = nextVersion(current.version);
+
+      const newVersion = await tx.formSchemaVersion.create({
+        data: { version: newVersionLabel, status: "PUBLISHED", publishedAt: new Date(), authoredById },
       });
-    }
-  }
 
-  await prisma.formSchemaVersion.update({ where: { id: current.id }, data: { status: "ARCHIVED" } });
+      for (let i = 0; i < renumbered.length; i++) {
+        const section = renumbered[i];
+        const newSection = await tx.formSectionDef.create({
+          data: {
+            schemaVersionId: newVersion.id,
+            order: i,
+            code: section.code,
+            title: section.title,
+            description: section.description,
+            legalBasis: section.legalBasis,
+            core: section.core,
+            mcaMandatory: section.mcaMandatory,
+            whatToInclude: section.whatToInclude,
+            whatNotToInclude: section.whatNotToInclude,
+            definitions: section.definitions,
+            requiredEvidence: section.requiredEvidence,
+          },
+        });
 
-  revalidatePath("/app/admin/forms");
-  return newVersion;
+        if (section.questions.length > 0) {
+          await tx.formQuestionDef.createMany({
+            data: section.questions.map((q, qi) => ({
+              sectionId: newSection.id,
+              order: qi,
+              fieldKey: q.fieldKey,
+              label: q.label,
+              helpText: q.helpText,
+              type: q.type,
+              options: q.options,
+              wordLimit: q.wordLimit,
+              required: q.required,
+              mcaMandatory: q.mcaMandatory,
+              conditionalOn: q.conditionalOn,
+              columns: q.columns,
+              tierGate: q.tierGate,
+              numberOverride: q.numberOverride,
+              consumesLetterSlot: q.consumesLetterSlot,
+            })),
+          });
+        }
+      }
+
+      await tx.formSchemaVersion.update({ where: { id: current.id }, data: { status: "ARCHIVED" } });
+      return newVersion;
+    },
+    // Default interactive-transaction timeout (5s) is tight for a form with many sections —
+    // each section + its questions is its own round trip over Neon's serverless driver, and
+    // a cold-start compute (observed live, twice, earlier today) adds real latency on top.
+    { timeout: 20000 }
+  ).then((newVersion) => {
+    revalidatePath("/app/admin/forms");
+    return newVersion;
+  });
 }
 
 async function loadEditableSections(schemaVersionId: string): Promise<EditableSection[]> {

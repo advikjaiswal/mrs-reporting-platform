@@ -32,11 +32,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const valid = await bcrypt.compare(password, user.passwordHash);
         if (!valid) {
-          const attempts = user.failedLoginAttempts + 1;
-          await prisma.user.update({
+          // /investigate finding — this used to be read-then-write (`user.failedLoginAttempts + 1`
+          // computed from the value already in hand, then written back). Two concurrent
+          // wrong-password requests both read the same starting count and both write the same
+          // "+1" result — a classic lost update (two login attempts registering as only one
+          // increment), which under-counts exactly the parallelized-attack scenario brute-force
+          // lockout exists to catch. Fixed with an atomic `increment`, which Postgres applies
+          // row-locked regardless of how many concurrent requests hit it.
+          const updated = await prisma.user.update({
             where: { id: user.id },
-            data: { failedLoginAttempts: attempts, lockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null },
+            data: { failedLoginAttempts: { increment: 1 } },
           });
+          const attempts = updated.failedLoginAttempts;
+          if (attempts >= 5) {
+            await prisma.user.update({ where: { id: user.id }, data: { lockedUntil: new Date(Date.now() + 15 * 60 * 1000) } });
+          }
           // Audit gap fix — LOGIN_FAILED existed in the enum but was never written, so a
           // brute-force pattern left no trail once failedLoginAttempts reset on the next
           // successful login. Attributed to the target account (the only valid actorId
