@@ -92,7 +92,7 @@ model User {
   // Client follow-up — "an option from our end to send a grantee a password reset link if
   // they lose access." A single-use, time-limited token (not reusing passwordHash/tempPassword,
   // which are both already meaningful) — cleared once consumed, same as a typical forgot-password flow.
-  resetToken          String?   @unique
+  resetToken          String?
   resetTokenExpiresAt DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -103,6 +103,11 @@ model User {
   auditLogs        AuditLog[]
   notifications    Notification[]
   attachments      Attachment[]     @relation("UploadedBy")
+
+  // Not @unique — a non-unique index is enough for the reset-link lookup (findFirst) and
+  // avoids a unique-constraint-over-nullable-column data-loss warning on `db push` for what's
+  // a 32-byte random token anyway (collision is a non-concern).
+  @@index([resetToken])
 }
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@ export async function completePasswordResetAction(
   if (newPassword.length < 8) return { error: "Password must be at least 8 characters." };
   if (newPassword !== confirmPassword) return { error: "Passwords don't match." };
 
-  const user = await prisma.user.findUnique({ where: { resetToken: token }, select: { id: true, resetTokenExpiresAt: true } });
+  const user = await prisma.user.findFirst({ where: { resetToken: token }, select: { id: true, resetTokenExpiresAt: true } });
   if (!user || !user.resetTokenExpiresAt || user.resetTokenExpiresAt < new Date()) {
     return { error: "This reset link is invalid or has expired. Ask an Admin to send a new one." };
   }

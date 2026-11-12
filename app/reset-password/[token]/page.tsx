@@ -3,7 +3,7 @@ import { ResetPasswordForm } from "./reset-password-form";
 
 export default async function ResetPasswordPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const user = await prisma.user.findUnique({ where: { resetToken: token }, select: { resetTokenExpiresAt: true } });
+  const user = await prisma.user.findFirst({ where: { resetToken: token }, select: { resetTokenExpiresAt: true } });
   const valid = Boolean(user?.resetTokenExpiresAt && user.resetTokenExpiresAt > new Date());
 
   return (
