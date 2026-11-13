@@ -2,6 +2,11 @@ import { UserPlus } from "lucide-react";
 import { prisma } from "@/lib/db/client";
 import { SignupUserForm } from "./signup-user-form";
 
+// Caught live in production testing: this page has no auth/cookie read, so Next.js's static
+// analysis treated it as static and ISR-cached the org list for up to 5 minutes — a newly
+// registered or just-verified org could be invisible to "anyone, any time" exactly as long.
+export const dynamic = "force-dynamic";
+
 export default async function SignupUserPage() {
   const orgs = await prisma.organisation.findMany({
     orderBy: { name: "asc" },
