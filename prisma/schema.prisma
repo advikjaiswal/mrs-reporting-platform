@@ -64,12 +64,6 @@ model Organisation {
   // representation of that same state machine, not a behavior change.
   verificationStatus OrgVerificationStatus @default(PENDING)
   rejectionReason    String? // set only when verificationStatus is REJECTED
-  // Lets a self-registered org (no user account exists until it's verified) check its own
-  // status and, once verified, create its first user account — via one bookmarkable link,
-  // not a login. Not @unique: a unique constraint on a new nullable column trips Prisma's
-  // data-loss warning on `db push` for no real benefit (32 random bytes has no realistic
-  // collision risk) — same reasoning as User.resetToken below.
-  registrationToken String?
   verifiedAt      DateTime?
   verifiedBy      User?          @relation("OrgVerifiedBy", fields: [verifiedById], references: [id])
   verifiedById    String?
@@ -83,8 +77,6 @@ model Organisation {
   attachments  Attachment[]
   auditLogs    AuditLog[]
   notifications Notification[]
-
-  @@index([registrationToken])
 }
 
 model User {
@@ -332,6 +324,7 @@ enum AuditAction {
   ORG_CREATE
   ORG_VERIFY
   ORG_REJECT
+  ORG_EDIT
   ORG_DELETE
   PASSWORD_RESET_LINK_SENT
   PASSWORD_RESET_COMPLETED

@@ -19,12 +19,9 @@ export function RejectOrgButton({ orgId, orgName }: { orgId: string; orgName: st
       return;
     }
     startTransition(async () => {
-      try {
-        await rejectOrgAction(orgId, reason);
-        toast.success("Organisation rejected", { description: "They'll see the reason on their status page." });
-      } catch (e) {
-        toast.error("Couldn't reject", { description: e instanceof Error ? e.message : "Unknown error." });
-      }
+      const result = await rejectOrgAction(orgId, reason);
+      if (result.error) toast.error("Couldn't reject", { description: result.error });
+      else toast.success("Organisation rejected", { description: "They'll see the reason when they look up their organisation." });
     });
   }
 

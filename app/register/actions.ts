@@ -1,7 +1,5 @@
 "use server";
 
-import { randomBytes } from "crypto";
-import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db/client";
 import { uniqueOrgSlug } from "@/lib/org-slug";
@@ -9,21 +7,20 @@ import { notifyRoles } from "@/lib/notify";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
- * Client follow-up — organisation self-registration. Public sibling of
- * createOrganisationAction (app/app/admin/actions.ts) — same fields, same slug logic
- * (shared via lib/org-slug.ts) — but no session required, and the new org starts PENDING
- * (the schema default), same as an admin-created one does today.
- *
- * /review finding — rate-limited by IP (lib/rate-limit.ts): this is a fully public,
- * unauthenticated endpoint that could otherwise be hit in a loop to flood pending
- * Organisation rows and bury real registrations under spam (and spam every VIC admin's
- * notification feed in the process, since notifyRoles is deliberately fail-soft and would
- * just keep succeeding under load).
+ * Client follow-up round 3 — "the requirement that users remain on the same page after
+ * registering an organization is not practical... creates a redundant process." This used to
+ * generate a per-org registrationToken and redirect to a one-shot bookmarkable status page —
+ * which meant every single representative of an org (not just the first one) needed that
+ * exact link to ever create an account, with no way in for anyone who closed the tab or
+ * joined later. Replaced entirely: this just creates the org and reports success inline, no
+ * token, no redirect. Creating a user account for an already-registered org is now a fully
+ * independent flow (/signup/user) that looks organisations up by name/dropdown instead of a
+ * link — see lib/org-lookup.ts.
  */
 export async function registerOrganisationAction(
-  _prevState: { error?: string } | undefined,
+  _prevState: { error?: string; success?: boolean } | undefined,
   formData: FormData
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; success?: boolean }> {
   const name = String(formData.get("name") ?? "").trim();
   const orgType = String(formData.get("orgType") ?? "").trim();
   const contactEmail = String(formData.get("contactEmail") ?? "").trim().toLowerCase() || null;
@@ -41,11 +38,7 @@ export async function registerOrganisationAction(
   if (!allowed) return { error: "Too many registrations from this connection recently. Please try again later." };
 
   const slug = await uniqueOrgSlug(name);
-  const registrationToken = randomBytes(32).toString("hex");
-
-  await prisma.organisation.create({
-    data: { name, slug, orgType, contactEmail, contactPhone, states, registrationToken },
-  });
+  await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states } });
 
   // In-app, not email — works today regardless of whether Resend is configured, and VIC
   // staff are already signed in to see it (same pattern as SUBMISSION_COMPLETED).
@@ -56,5 +49,5 @@ export async function registerOrganisationAction(
     link: "/app/admin/users",
   });
 
-  redirect(`/register/status/${registrationToken}`);
+  return { success: true };
 }

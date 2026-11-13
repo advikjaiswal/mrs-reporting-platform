@@ -22,9 +22,14 @@ export default function RegisterPage() {
           <RegisterForm />
         </div>
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          Already registered?{" "}
+          Already have an account?{" "}
           <Link href="/login" className="font-medium text-primary hover:underline">
             Sign in
+          </Link>
+          {" · "}
+          Organisation already verified?{" "}
+          <Link href="/signup/user" className="font-medium text-primary hover:underline">
+            Create a user profile
           </Link>
         </p>
       </div>

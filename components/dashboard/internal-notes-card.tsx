@@ -11,18 +11,15 @@ import { Textarea } from "@/components/ui/textarea";
  * jot context (follow-ups, concerns, reminders) without it ever reaching the grantee or
  * any export. Only rendered for non-PARTNER_ORG roles by the caller.
  */
-export function InternalNotesCard({ initialNotes, onSave }: { initialNotes: string; onSave: (notes: string) => Promise<void> }) {
+export function InternalNotesCard({ initialNotes, onSave }: { initialNotes: string; onSave: (notes: string) => Promise<{ error?: string }> }) {
   const [notes, setNotes] = useState(initialNotes);
   const [pending, startTransition] = useTransition();
 
   function handleSave() {
     startTransition(async () => {
-      try {
-        await onSave(notes);
-        toast.success("Internal note saved");
-      } catch (e) {
-        toast.error("Couldn't save note", { description: e instanceof Error ? e.message : "Unknown error." });
-      }
+      const result = await onSave(notes);
+      if (result.error) toast.error("Couldn't save note", { description: result.error });
+      else toast.success("Internal note saved");
     });
   }
 

@@ -33,12 +33,12 @@ export function EditableEmailCell({ userId, email }: { userId: string; email: st
 
   function handleSave() {
     startTransition(async () => {
-      try {
-        await updateUserEmailAction(userId, value);
+      const result = await updateUserEmailAction(userId, value);
+      if (result.error) {
+        toast.error("Couldn't update email", { description: result.error });
+      } else {
         toast.success("Email updated");
         setEditing(false);
-      } catch (e) {
-        toast.error("Couldn't update email", { description: e instanceof Error ? e.message : "Unknown error." });
       }
     });
   }

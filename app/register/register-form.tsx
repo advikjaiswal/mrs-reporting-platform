@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,25 @@ import { registerOrganisationAction } from "./actions";
 
 export function RegisterForm() {
   const [state, formAction, pending] = useActionState(registerOrganisationAction, undefined);
+
+  // Client follow-up round 3 — no more redirect to a one-shot token link. Success shows
+  // right here, and points at the independent, reusable /signup/user flow for anyone at this
+  // org (now or later, whoever they are) to create their own account once VIC verifies it.
+  if (state?.success) {
+    return (
+      <Alert>
+        <CheckCircle2 className="size-4" />
+        <AlertDescription>
+          Your organisation&apos;s profile has been submitted. Please reach out to your VIC Point of Contact and ask them to
+          verify it. Once approved, anyone from your organisation can create their account at{" "}
+          <Link href="/signup/user" className="font-medium underline">
+            Create a User Profile
+          </Link>
+          .
+        </AlertDescription>
+      </Alert>
+    );
+  }
 
   return (
     <form action={formAction} className="flex flex-col gap-4">

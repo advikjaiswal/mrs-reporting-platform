@@ -25,9 +25,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <LoginForm callbackUrl={callbackUrl ?? "/app"} />
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          New organisation?{" "}
-          <Link href="/register" className="font-medium text-primary hover:underline">
-            Register here
+          New here?{" "}
+          <Link href="/signup" className="font-medium text-primary hover:underline">
+            Sign up
           </Link>
         </p>
       </div>

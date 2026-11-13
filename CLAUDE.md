@@ -44,15 +44,47 @@ Changing one does not change the other. A field added to `data/form-sections.ts`
 
 `User.thematicAreas` still exists in the schema (harmless, unread) — don't resurrect it for access control without an explicit instruction, that's the opposite of what review #2 asked for.
 
-## Organisation self-registration (`app/register/`)
+## Sign-up: registering an org vs. creating a user profile (`app/register/`, `app/signup/`)
 
-Client follow-up — orgs used to only be created by VIC (`createOrganisationAction`); now they can register themselves and create their own `PARTNER_ORG` accounts, gated on VIC approval.
+Client follow-up round 2 — the original design welded "register an org" and "create a user
+account" together through one bookmarkable token link, so only whoever held that one link
+could ever create an account for the org. The client flagged this as impractical the moment a
+second representative needed to join, or the first person closed the tab. Now these are two
+fully independent processes, reachable from `/signup` (a plain chooser page) at any time, by
+any number of people, with no shared state between visits.
 
-- **Lifecycle**: `Organisation.verificationStatus` (`PENDING` → `VERIFIED` | `REJECTED`, enum — replaced the old `verified Boolean`, which couldn't represent rejection without ambiguity against "still pending"). Same default behavior as before: every org, admin-created or self-registered, starts `PENDING` and needs an explicit Verify.
-- **Flow**: `/register` (public sign-up, `registerOrganisationAction` — sibling of `createOrganisationAction`, same fields/slug logic via `lib/org-slug.ts`) → creates the org with a `registrationToken` (32 random bytes, like `User.resetToken`) → redirects to `/register/status/[token]`, the **one** page that carries the whole journey (pending/verified/rejected all render from the same link, via `lib/org-registration-status.ts`'s pure `deriveRegistrationStatusView` — tested in `tests/org-registration-status.test.ts`). Once `VERIFIED`, that same page shows a create-account form (`registerUserForOrgAction`) — any number of people can use the same link to create their own `PARTNER_ORG` account for that org, matching the client's "representatives" (plural). VIC staff get notified in-app (`notifyRoles`, `ORG_REGISTERED` — works today regardless of Resend) when a new org registers; reviewed at `/app/admin/users`, which now shows Pending/Verified/Rejected and has a Reject button (`rejectOrgAction`, reason via `window.prompt()` — consistent with this page's existing native-dialog style) alongside the existing Verify.
-- **Trust boundary, stated plainly**: anyone holding a `registrationToken` link can create a `PARTNER_ORG` account for that org, indefinitely, with no email-ownership verification of the address they type into the create-account form — no stronger a check than an admin creating a user today, just self-service. A `/review` pass flagged the specific implication (someone with a leaked link could squat on an expected staff email before the real person registers) as a real but narrow risk (confidence 6/10) — deliberately **not** fixed this round: a token expiry would need a "reissue the link" admin action that doesn't exist yet, and real email verification needs the same Resend dependency already flagged below for forgot-password. Flagged as a known, accepted tradeoff, not a silent gap. The token itself is excluded from the daily backup dump (`app/api/cron/backup/route.ts`), same reasoning as `resetToken`.
-- **Rate-limited** (`lib/rate-limit.ts`, DB-backed — a `/review` finding: this and forgot-password were the only two fully public, unauthenticated endpoints in the app with no throttle at all, unlike login's `failedLoginAttempts`/`lockedUntil`). 5 submissions per IP per hour. Fails open on its own DB error — an abuse guard should never be what breaks registration during a transient Neon hiccup.
-- **Not built**: resubmitting/editing a rejected profile — rejected orgs are told to contact their VIC POC, same as pending ones. Reopening a reviewed profile for edits is its own scope (versioning, re-triggering review) — flag it if actually needed later, don't guess at it.
+- **Lifecycle unchanged**: `Organisation.verificationStatus` (`PENDING` → `VERIFIED` | `REJECTED`). Every org, admin-created or self-registered, starts `PENDING` and needs an explicit Verify.
+- **`/register`** — org sign-up only, unchanged in substance from round 1 (`registerOrganisationAction`, same fields/slug logic via `lib/org-slug.ts`). The only change: it no longer generates a token or redirects anywhere — it returns `{success: true}` and the page shows an inline confirmation telling the submitter to contact their VIC POC, and that once verified, **anyone** from the org can create a login at `/signup/user`. No token exists anywhere in this flow anymore — `Organisation.registrationToken` and its index were dropped from the schema.
+- **`/signup/user`** — the independent "Create a User Profile" page, the actual replacement for the old token/status-page flow. A Server Component lists every live `Organisation` (id, name, verificationStatus, rejectionReason); the client component renders a `Select` dropdown with a ✓ next to verified orgs (the literal tick-mark the client asked for) and "(not yet verified)" on the rest. `lib/org-lookup.ts`'s pure `deriveOrgLookupStatus(org)` maps the selected org to one of `verified` / `pending` / `rejected` — tested in `tests/org-lookup.test.ts` (replaces the removed `lib/org-registration-status.ts` / `tests/org-registration-status.test.ts`, which assumed the token model). Selecting a `VERIFIED` org reveals the create-account form (`createUserProfileAction`, `app/signup/user/actions.ts`) inline; selecting pending/rejected shows the same "contact your VIC POC" messaging the old status page used, including the rejection reason when there is one. **Deleted orgs disappear from this dropdown automatically** (it's a live query, not a cached list) — this was explicitly part of the client's ask in complaint #3. Rejected orgs still show (with their reason) rather than being hidden, matching the client's own spec that the lookup should surface verification state, not filter it away.
+- **Trust boundary, stated plainly**: anyone can attempt to create a `PARTNER_ORG` account against any `VERIFIED` org from this dropdown, with no email-ownership verification of the address they type in — no stronger a check than an admin creating a user today, just self-service, same tradeoff as round 1's token link had, just without the token's false sense of exclusivity (a token link never actually verified an address either). `createUserProfileAction` re-validates the org's `verificationStatus` server-side — it never trusts whatever the client-rendered dropdown claims.
+- **Rate-limited** (`lib/rate-limit.ts`, DB-backed, 5 submissions per IP per hour) — same as `/register`. Fails open on its own DB error.
+- **Removed this round**: `app/register/status/[token]/*` (page, actions, form component) — fully superseded by `/signup/user`. `/login`'s "New organisation? Register here" link now points to `/signup` (the chooser), not straight to `/register`.
+- **Not built**: resubmitting/editing a rejected org profile — rejected orgs are told to contact their VIC POC, same as pending ones. Reopening a reviewed profile for edits is its own scope (versioning, re-triggering review) — flag it if actually needed later, don't guess at it.
+
+## Server Action errors: never `throw` a user-facing message
+
+**Root cause of the "Minified React error #441" the client reported twice.** Next.js
+redacts the real `.message` of any error a Server Action throws, in *production builds only*
+— replaced with a generic message + a `digest`. This is invisible in local dev (messages
+aren't redacted there), which is exactly why a fix that looked fine locally still showed the
+cryptic error in production. It wasn't a bug in delete's logic — `deleteOrganisationAction`
+worked correctly; its real error message just never reached the browser.
+
+The fix, applied to every action in `app/app/admin/actions.ts` (11 functions): **never throw
+for anything the user is meant to read — always `return {error: "..."}`**, same pattern this
+app already used correctly in `registerOrganisationAction` and `changePasswordAction`. Every
+call site reads that returned value directly (`useTransition` + `result.error`, or
+`useActionState` for forms) instead of relying on a caught exception or `error.tsx`. The
+internal `requireUserManager()`/`requireSuperAdmin()` auth guards still throw — each calling
+action wraps its own body in try/catch, so any throw (including an auth-guard's) becomes
+`{error: e.message}` before it can reach the framework's redaction. If a future action throws
+instead of returning `{error}`, assume its real message will never be visible in production —
+test error paths in prod, not just dev, going forward.
+
+## Organisation Edit / Delete (`/app/admin/users`)
+
+- **Edit** (`editOrganisationAction`, new this round) — same fields as `createOrganisationAction` (name, orgType, contactEmail, contactPhone, states), toggle-to-inline-form UI (`edit-org-cell.tsx`, same pattern as `EditableEmailCell`). Does **not** touch `verificationStatus` — editing profile details is a separate concern from re-verifying, so it doesn't silently re-pend an already-verified org.
+- **Delete** (`deleteOrganisationAction`) — gate changed from Super-Admin-only to `requireUserManager()` (same as create/verify/reject). Super-Admin-only was the actual reason the client's day-to-day `VIC_ADMIN` accounts perceived delete as broken — the button simply didn't render for their role. Confirmation upgraded from a single click to typing the exact org name into an `AlertDialog` (`delete-org-button.tsx`), proportionate to now being reachable by more accounts. Real FK behavior (confirmed directly against `pg_constraint`, not just Prisma's documented defaults): `AuditLog`/`User` → `SET NULL` on org delete, `Attachment`/`Programme`/`Submission` → `CASCADE`.
 
 ## Forgot password (`app/forgot-password/`)
 
