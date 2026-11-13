@@ -38,9 +38,17 @@ export function SignupUserForm({ orgs }: { orgs: OrgOption[] }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="org-select">Your organisation</Label>
-        <Select value={selectedId || undefined} onValueChange={(v) => setSelectedId(v ?? "")}>
+        {/* value is always a string (never undefined) so the Select stays controlled from
+            its first render — switching controlled/uncontrolled mid-life triggers a Base UI
+            warning and is exactly the kind of thing that only shows up once you actually
+            click through the flow. */}
+        <Select value={selectedId} onValueChange={(v) => setSelectedId(v ?? "")}>
           <SelectTrigger id="org-select" className="w-full">
-            <SelectValue placeholder="Search for your organisation…" />
+            {/* Base UI's Select.Value renders the raw `value` (the org id) unless given a
+                render function — without this it showed the id string, not the org name. */}
+            <SelectValue placeholder="Search for your organisation…">
+              {(value: string | null) => orgs.find((o) => o.id === value)?.name}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {orgs.map((o) => (
