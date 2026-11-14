@@ -13,6 +13,15 @@ import { protectCompletedSections } from "@/lib/submission-locking";
 type Answers = Record<string, Record<string, unknown>>;
 type Completion = Record<string, string>;
 
+/**
+ * /investigate finding — every action below used to let assertEditable's throw (or its own)
+ * reach the caller uncaught. Next.js redacts a thrown Server Action error's real message in
+ * PRODUCTION BUILDS ONLY, same root cause as the "Minified React error #441" delete bug fixed
+ * in app/app/admin/actions.ts — except this file is the actual Annual Report save/submit/
+ * upload path every Partner Org uses, so it's live for every grantee, not just admins. Fixed
+ * the same way: every exported action returns {error} instead of throwing; assertEditable
+ * itself still throws (internal guard), caught by each caller below.
+ */
 async function assertEditable(orgId: string, submissionId?: string) {
   const session = await requireSessionOrThrow();
   const org = await prisma.organisation.findUnique({ where: { id: orgId } });
@@ -45,35 +54,39 @@ export async function saveDraftAction(
   existingSubmissionId: string | undefined,
   answers: Answers,
   sectionCompletion: Completion
-) {
-  const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
-  const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
-  // A SUBMITTED report saving further progress on its still-open sections stays SUBMITTED —
-  // only a brand-new or previously-RETURNED draft moves to DRAFT on save.
-  const nextStatus = existing?.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
+): Promise<{ submissionId?: string; error?: string }> {
+  try {
+    const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
+    const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
+    // A SUBMITTED report saving further progress on its still-open sections stays SUBMITTED —
+    // only a brand-new or previously-RETURNED draft moves to DRAFT on save.
+    const nextStatus = existing?.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
 
-  const submission = await prisma.submission.upsert({
-    where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
-    update: { answers: protectedData.answers as Prisma.InputJsonValue, sectionCompletion: protectedData.completion as Prisma.InputJsonValue, status: nextStatus },
-    create: { organisationId: orgId, reportingPeriodId: periodId, schemaVersionId, answers: answers as Prisma.InputJsonValue, sectionCompletion: sectionCompletion as Prisma.InputJsonValue, status: "DRAFT" },
-  });
+    const submission = await prisma.submission.upsert({
+      where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
+      update: { answers: protectedData.answers as Prisma.InputJsonValue, sectionCompletion: protectedData.completion as Prisma.InputJsonValue, status: nextStatus },
+      create: { organisationId: orgId, reportingPeriodId: periodId, schemaVersionId, answers: answers as Prisma.InputJsonValue, sectionCompletion: sectionCompletion as Prisma.InputJsonValue, status: "DRAFT" },
+    });
 
-  await logAudit({
-    actorId: session.user.id,
-    organisationId: orgId,
-    action: "DATA_EDIT",
-    entityType: "Submission",
-    entityId: submission.id,
-  });
-  await notifyOrgPartners(orgId, {
-    type: "DRAFT_SAVED",
-    title: "Draft saved",
-    message: `The ${org.name} Annual Report draft was saved by ${session.user.name ?? session.user.email}.`,
-    link: `/app/report/${org.slug}`,
-  });
+    await logAudit({
+      actorId: session.user.id,
+      organisationId: orgId,
+      action: "DATA_EDIT",
+      entityType: "Submission",
+      entityId: submission.id,
+    });
+    await notifyOrgPartners(orgId, {
+      type: "DRAFT_SAVED",
+      title: "Draft saved",
+      message: `The ${org.name} Annual Report draft was saved by ${session.user.name ?? session.user.email}.`,
+      link: `/app/report/${org.slug}`,
+    });
 
-  revalidatePath(`/app/report/${org.slug}`);
-  return { submissionId: submission.id };
+    revalidatePath(`/app/report/${org.slug}`);
+    return { submissionId: submission.id };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't save the draft." };
+  }
 }
 
 export async function submitAction(
@@ -83,100 +96,122 @@ export async function submitAction(
   existingSubmissionId: string | undefined,
   answers: Answers,
   sectionCompletion: Completion
-) {
-  const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
-  const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
-  // The original submission timestamp is preserved when finishing up previously-open
-  // sections on an already-SUBMITTED report — this is "submit the rest", not a fresh submission.
-  const submittedAt = existing?.status === "SUBMITTED" && existing.submittedAt ? existing.submittedAt : new Date();
+): Promise<{ submissionId?: string; error?: string }> {
+  try {
+    const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
+    const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
+    // The original submission timestamp is preserved when finishing up previously-open
+    // sections on an already-SUBMITTED report — this is "submit the rest", not a fresh submission.
+    const submittedAt = existing?.status === "SUBMITTED" && existing.submittedAt ? existing.submittedAt : new Date();
 
-  const submission = await prisma.submission.upsert({
-    where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
-    update: {
-      answers: protectedData.answers as Prisma.InputJsonValue,
-      sectionCompletion: protectedData.completion as Prisma.InputJsonValue,
-      status: "SUBMITTED",
-      submittedAt,
-      submittedById: session.user.id,
-      returnReason: null,
-    },
-    create: {
+    const submission = await prisma.submission.upsert({
+      where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
+      update: {
+        answers: protectedData.answers as Prisma.InputJsonValue,
+        sectionCompletion: protectedData.completion as Prisma.InputJsonValue,
+        status: "SUBMITTED",
+        submittedAt,
+        submittedById: session.user.id,
+        returnReason: null,
+      },
+      create: {
+        organisationId: orgId,
+        reportingPeriodId: periodId,
+        schemaVersionId,
+        answers: answers as Prisma.InputJsonValue,
+        sectionCompletion: sectionCompletion as Prisma.InputJsonValue,
+        status: "SUBMITTED",
+        submittedAt: new Date(),
+        submittedById: session.user.id,
+      },
+    });
+
+    await logAudit({ actorId: session.user.id, organisationId: orgId, action: "SUBMIT", entityType: "Submission", entityId: submission.id });
+    await notifyRoles(["SUPER_ADMIN", "VIC_ADMIN", "ZBL", "RMF"], {
       organisationId: orgId,
-      reportingPeriodId: periodId,
-      schemaVersionId,
-      answers: answers as Prisma.InputJsonValue,
-      sectionCompletion: sectionCompletion as Prisma.InputJsonValue,
-      status: "SUBMITTED",
-      submittedAt: new Date(),
-      submittedById: session.user.id,
-    },
-  });
+      type: "SUBMISSION_COMPLETED",
+      title: "Annual Report submitted",
+      message: `${org.name} submitted their Annual Report.`,
+      link: `/app/organisations/${org.slug}`,
+    });
 
-  await logAudit({ actorId: session.user.id, organisationId: orgId, action: "SUBMIT", entityType: "Submission", entityId: submission.id });
-  await notifyRoles(["SUPER_ADMIN", "VIC_ADMIN", "ZBL", "RMF"], {
-    organisationId: orgId,
-    type: "SUBMISSION_COMPLETED",
-    title: "Annual Report submitted",
-    message: `${org.name} submitted their Annual Report.`,
-    link: `/app/organisations/${org.slug}`,
-  });
-
-  revalidatePath(`/app/report/${org.slug}`);
-  revalidatePath(`/app/organisations/${org.slug}`);
-  revalidatePath("/app/portfolio");
-  return { submissionId: submission.id };
+    revalidatePath(`/app/report/${org.slug}`);
+    revalidatePath(`/app/organisations/${org.slug}`);
+    revalidatePath("/app/portfolio");
+    return { submissionId: submission.id };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't submit the report." };
+  }
 }
 
 /** Super Admin only — reopens a submitted/locked report for editing (PRD §10's "configurable" post-submission workflow). */
-export async function returnSubmissionAction(submissionId: string, reason: string) {
-  const session = await requireSessionOrThrow();
-  if (session.user.role !== "SUPER_ADMIN") throw new Error("Forbidden: only a Super Admin can return a submission for correction.");
+export async function returnSubmissionAction(submissionId: string, reason: string): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    if (session.user.role !== "SUPER_ADMIN") throw new Error("Forbidden: only a Super Admin can return a submission for correction.");
 
-  const submission = await prisma.submission.update({
-    where: { id: submissionId },
-    data: { status: "RETURNED", returnReason: reason },
-    include: { organisation: true },
-  });
+    const submission = await prisma.submission.update({
+      where: { id: submissionId },
+      data: { status: "RETURNED", returnReason: reason },
+      include: { organisation: true },
+    });
 
-  await logAudit({ actorId: session.user.id, organisationId: submission.organisationId, action: "SUBMISSION_RETURN", entityType: "Submission", entityId: submission.id, after: { reason } });
-  await notifyOrgPartners(submission.organisationId, {
-    type: "SUBMISSION_RETURNED",
-    title: "Annual Report returned for correction",
-    message: reason,
-    link: `/app/report/${submission.organisation.slug}`,
-  });
+    await logAudit({ actorId: session.user.id, organisationId: submission.organisationId, action: "SUBMISSION_RETURN", entityType: "Submission", entityId: submission.id, after: { reason } });
+    await notifyOrgPartners(submission.organisationId, {
+      type: "SUBMISSION_RETURNED",
+      title: "Annual Report returned for correction",
+      message: reason,
+      link: `/app/report/${submission.organisation.slug}`,
+    });
 
-  revalidatePath(`/app/report/${submission.organisation.slug}`);
+    revalidatePath(`/app/report/${submission.organisation.slug}`);
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't return the submission." };
+  }
 }
 
 /** PRD §9 — real document upload (Vercel Blob; Oracle DMS explicitly out of scope). Called from a field while the submission may not exist yet, so submissionId is looked up, not required. */
-export async function uploadAttachmentAction(orgId: string, periodId: string, sectionId: string, fieldId: string, file: File): Promise<string> {
-  const existing = await prisma.submission.findUnique({
-    where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
-    select: { id: true },
-  });
-  const { session } = await assertEditable(orgId, existing?.id);
+export async function uploadAttachmentAction(
+  orgId: string,
+  periodId: string,
+  sectionId: string,
+  fieldId: string,
+  file: File
+): Promise<{ url?: string; error?: string }> {
+  try {
+    const existing = await prisma.submission.findUnique({
+      where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
+      select: { id: true },
+    });
+    const { session } = await assertEditable(orgId, existing?.id);
 
-  const { url, sizeBytes, mimeType } = await uploadDocument(`org/${orgId}/${sectionId}`, file);
+    // uploadDocument throws UploadValidationError (lib/blob.ts) for an oversized or
+    // disallowed file type — the real message matters here more than most, since it's the
+    // only feedback telling the grantee WHY their upload was rejected.
+    const { url, sizeBytes, mimeType } = await uploadDocument(`org/${orgId}/${sectionId}`, file);
 
-  const attachment = await prisma.attachment.create({
-    data: {
-      organisationId: orgId,
-      submissionId: existing?.id,
-      sectionId,
-      fieldId,
-      documentType: "Evidence",
-      filename: file.name,
-      blobUrl: url,
-      mimeType,
-      sizeBytes,
-      uploadedById: session.user.id,
-    },
-  });
+    const attachment = await prisma.attachment.create({
+      data: {
+        organisationId: orgId,
+        submissionId: existing?.id,
+        sectionId,
+        fieldId,
+        documentType: "Evidence",
+        filename: file.name,
+        blobUrl: url,
+        mimeType,
+        sizeBytes,
+        uploadedById: session.user.id,
+      },
+    });
 
-  await logAudit({ actorId: session.user.id, organisationId: orgId, action: "DOCUMENT_UPLOAD", entityType: "Attachment", entityId: attachment.id, after: { filename: file.name, sectionId, fieldId } });
+    await logAudit({ actorId: session.user.id, organisationId: orgId, action: "DOCUMENT_UPLOAD", entityType: "Attachment", entityId: attachment.id, after: { filename: file.name, sectionId, fieldId } });
 
-  // Never return the raw private blob URL — it alone doesn't carry RBAC. Every real
-  // download goes through this app-controlled route, which re-checks org access first.
-  return `/api/attachments/${attachment.id}`;
+    // Never return the raw private blob URL — it alone doesn't carry RBAC. Every real
+    // download goes through this app-controlled route, which re-checks org access first.
+    return { url: `/api/attachments/${attachment.id}` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Upload failed — try again." };
+  }
 }

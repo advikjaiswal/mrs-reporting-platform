@@ -16,7 +16,7 @@ import type { AllAnswers } from "@/lib/submission-storage";
 import type { FormSection, FormGuidanceEntry, SectionStatus } from "@/types";
 
 type SectionAnswers = Record<string, unknown>;
-type Action = (answers: AllAnswers, completion: Record<string, string>) => Promise<{ submissionId: string }>;
+type Action = (answers: AllAnswers, completion: Record<string, string>) => Promise<{ submissionId?: string; error?: string }>;
 
 function isFilled(value: unknown): boolean {
   if (value === undefined || value === null) return false;
@@ -70,7 +70,7 @@ export function RealAnnualReportForm({
   canEdit: boolean;
   saveDraft: Action;
   submit: Action;
-  uploadFile: (sectionId: string, fieldId: string, file: File) => Promise<string>;
+  uploadFile: (sectionId: string, fieldId: string, file: File) => Promise<{ url?: string; error?: string }>;
   /** Organisation.grant.cumulativeReceived from prior submissions — used to compute tier before Section 1's own cumulativeGrantReceived field has been filled in this draft. */
   fallbackGrantReceived: number;
 }) {
@@ -112,7 +112,11 @@ export function RealAnnualReportForm({
     const timer = setTimeout(() => {
       setAutosaveState("saving");
       saveDraft(answers, statusesRef.current)
-        .then(() => {
+        .then((result) => {
+          if (result.error) {
+            setAutosaveState("error");
+            return;
+          }
           lastSavedRef.current = answers;
           setStatus((s) => (s === "NOT_STARTED" ? "DRAFT" : s));
           setAutosaveState("saved");
@@ -149,15 +153,15 @@ export function RealAnnualReportForm({
 
   function handleSaveDraft() {
     startTransition(async () => {
-      try {
-        await saveDraft(answers, statuses);
-        lastSavedRef.current = answers;
-        setAutosaveState("saved");
-        setStatus("DRAFT");
-        toast.success("Draft saved", { description: "Your answers are saved to the server." });
-      } catch (e) {
-        toast.error("Couldn't save draft", { description: e instanceof Error ? e.message : "Unknown error." });
+      const result = await saveDraft(answers, statuses);
+      if (result.error) {
+        toast.error("Couldn't save draft", { description: result.error });
+        return;
       }
+      lastSavedRef.current = answers;
+      setAutosaveState("saved");
+      setStatus("DRAFT");
+      toast.success("Draft saved", { description: "Your answers are saved to the server." });
     });
   }
 
@@ -172,14 +176,14 @@ export function RealAnnualReportForm({
 
   function handleConfirmSubmit() {
     startTransition(async () => {
-      try {
-        await submit(answers, statuses);
-        setStatus("SUBMITTED");
-        toast.success("Annual Report submitted", { icon: <CheckCircle2 className="size-4" /> });
-        router.push(`/app/organisations/${orgSlug}`);
-      } catch (e) {
-        toast.error("Couldn't submit", { description: e instanceof Error ? e.message : "Unknown error." });
+      const result = await submit(answers, statuses);
+      if (result.error) {
+        toast.error("Couldn't submit", { description: result.error });
+        return;
       }
+      setStatus("SUBMITTED");
+      toast.success("Annual Report submitted", { icon: <CheckCircle2 className="size-4" /> });
+      router.push(`/app/organisations/${orgSlug}`);
     });
   }
 

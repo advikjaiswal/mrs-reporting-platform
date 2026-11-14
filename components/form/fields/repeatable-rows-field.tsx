@@ -21,7 +21,7 @@ interface RepeatableRowsFieldProps {
   label: string;
   /** Per-row, per-column evidence uploads (checklist "where to access links" fix) — keyed by
    *  row index + column id so each cell's Attachment is distinguishable in the Documents list. */
-  onFileUpload?: (rowIndex: number, colId: string, file: File) => Promise<string>;
+  onFileUpload?: (rowIndex: number, colId: string, file: File) => Promise<{ url?: string; error?: string }>;
 }
 
 function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<RepeatableRowsFieldProps, "label">) {

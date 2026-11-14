@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { ArrowUp, ArrowDown, Trash2, Plus } from "lucide-react";
 import { Topbar } from "@/components/shell/topbar";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -17,7 +16,7 @@ import {
   removeQuestionAction,
   moveQuestionAction,
 } from "./actions";
-import { ConfirmSubmitButton } from "./confirm-submit-button";
+import { FormActionButton } from "./form-action-button";
 
 const QUESTION_TYPE_OPTIONS = [
   { value: "text", label: "Text" },
@@ -59,17 +58,19 @@ export default async function FormBuilderPage() {
 
       {/* This form has no DOM children of its own — text fields scattered through the
           sections below target it via the `form` attribute, so they can sit inside the
-          same <details> blocks as the structural mini-forms (forms can't nest in HTML). */}
-      <form id={EDIT_FORM_ID} action={boundPublish} />
+          same <details> blocks as the structural mini-forms (forms can't nest in HTML).
+          No `action` prop anymore — FormActionButton below calls boundPublish directly so
+          it can read back {error} instead of relying on a bare form submission. */}
+      <form id={EDIT_FORM_ID} />
 
       <div className="p-6">
         <div className="mb-4 flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
             {schema.sections.length} sections · {schema.sections.reduce((s, sec) => s + sec.questions.length, 0)} questions
           </p>
-          <Button type="submit" form={EDIT_FORM_ID}>
+          <FormActionButton action={boundPublish} withFormData form={EDIT_FORM_ID}>
             Publish text edits as new version
-          </Button>
+          </FormActionButton>
         </div>
 
         <div className="space-y-3">
@@ -101,27 +102,21 @@ export default async function FormBuilderPage() {
                       <Input id={`sectionTitle__${section.id}`} name={`sectionTitle__${section.id}`} form={EDIT_FORM_ID} defaultValue={section.title} className="max-w-xl" />
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <form action={boundMoveUp}>
-                        <Button type="submit" variant="outline" size="icon-sm" disabled={sIndex === 0} title="Move section up">
-                          <ArrowUp className="size-3.5" />
-                        </Button>
-                      </form>
-                      <form action={boundMoveDown}>
-                        <Button type="submit" variant="outline" size="icon-sm" disabled={sIndex === schema.sections.length - 1} title="Move section down">
-                          <ArrowDown className="size-3.5" />
-                        </Button>
-                      </form>
-                      <form action={boundRemoveSection}>
-                        <ConfirmSubmitButton
-                          type="submit"
-                          variant="outline"
-                          size="icon-sm"
-                          confirmText={`Remove "${section.title}"? This publishes a new version without it — already-submitted reports keep their original section intact.`}
-                          title="Remove section"
-                        >
-                          <Trash2 className="size-3.5 text-destructive" />
-                        </ConfirmSubmitButton>
-                      </form>
+                      <FormActionButton action={boundMoveUp} variant="outline" size="icon-sm" disabled={sIndex === 0} title="Move section up">
+                        <ArrowUp className="size-3.5" />
+                      </FormActionButton>
+                      <FormActionButton action={boundMoveDown} variant="outline" size="icon-sm" disabled={sIndex === schema.sections.length - 1} title="Move section down">
+                        <ArrowDown className="size-3.5" />
+                      </FormActionButton>
+                      <FormActionButton
+                        action={boundRemoveSection}
+                        variant="outline"
+                        size="icon-sm"
+                        confirmText={`Remove "${section.title}"? This publishes a new version without it — already-submitted reports keep their original section intact.`}
+                        title="Remove section"
+                      >
+                        <Trash2 className="size-3.5 text-destructive" />
+                      </FormActionButton>
                     </div>
                   </div>
 
@@ -188,27 +183,21 @@ export default async function FormBuilderPage() {
                             <Input name={`wordLimit__${q.id}`} form={EDIT_FORM_ID} type="number" defaultValue={q.wordLimit ?? undefined} className="w-24" placeholder="Word limit" />
                           )}
                           <div className="flex items-center gap-1.5">
-                            <form action={boundMoveQUp}>
-                              <Button type="submit" variant="outline" size="icon-sm" disabled={qIndex === 0} title="Move question up">
-                                <ArrowUp className="size-3.5" />
-                              </Button>
-                            </form>
-                            <form action={boundMoveQDown}>
-                              <Button type="submit" variant="outline" size="icon-sm" disabled={qIndex === section.questions.length - 1} title="Move question down">
-                                <ArrowDown className="size-3.5" />
-                              </Button>
-                            </form>
-                            <form action={boundRemoveQuestion}>
-                              <ConfirmSubmitButton
-                                type="submit"
-                                variant="outline"
-                                size="icon-sm"
-                                confirmText={`Remove the question "${q.label}"? This publishes a new version without it.`}
-                                title="Remove question"
-                              >
-                                <Trash2 className="size-3.5 text-destructive" />
-                              </ConfirmSubmitButton>
-                            </form>
+                            <FormActionButton action={boundMoveQUp} variant="outline" size="icon-sm" disabled={qIndex === 0} title="Move question up">
+                              <ArrowUp className="size-3.5" />
+                            </FormActionButton>
+                            <FormActionButton action={boundMoveQDown} variant="outline" size="icon-sm" disabled={qIndex === section.questions.length - 1} title="Move question down">
+                              <ArrowDown className="size-3.5" />
+                            </FormActionButton>
+                            <FormActionButton
+                              action={boundRemoveQuestion}
+                              variant="outline"
+                              size="icon-sm"
+                              confirmText={`Remove the question "${q.label}"? This publishes a new version without it.`}
+                              title="Remove question"
+                            >
+                              <Trash2 className="size-3.5 text-destructive" />
+                            </FormActionButton>
                           </div>
                         </div>
                       );
@@ -216,7 +205,7 @@ export default async function FormBuilderPage() {
                     {section.questions.length === 0 && <p className="text-xs text-muted-foreground">No questions in this section yet.</p>}
                   </div>
 
-                  <form action={boundAddQuestion} className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border p-3">
+                  <form className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border p-3">
                     <div className="flex min-w-48 flex-1 flex-col gap-1">
                       <Label className="text-xs text-muted-foreground">New question label</Label>
                       <Input name="label" required placeholder="e.g. Number of community meetings held" />
@@ -235,10 +224,10 @@ export default async function FormBuilderPage() {
                       <Label className="text-xs text-muted-foreground">Options (comma-separated, for dropdown/radio)</Label>
                       <Input name="options" placeholder="Yes, No, N/A" />
                     </div>
-                    <Button type="submit" variant="outline" size="sm">
+                    <FormActionButton action={boundAddQuestion} withFormData resetFormOnSuccess variant="outline" size="sm">
                       <Plus className="size-3.5" />
                       Add question
-                    </Button>
+                    </FormActionButton>
                   </form>
                 </div>
               </details>
@@ -246,21 +235,21 @@ export default async function FormBuilderPage() {
           })}
         </div>
 
-        <form action={boundAddSection} className="mt-4 flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-border p-4">
+        <form className="mt-4 flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-border p-4">
           <div className="flex min-w-64 flex-1 flex-col gap-1">
             <Label className="text-xs text-muted-foreground">New section title</Label>
             <Input name="title" required placeholder="e.g. Volunteer Engagement" />
           </div>
-          <Button type="submit" variant="outline">
+          <FormActionButton action={boundAddSection} withFormData resetFormOnSuccess variant="outline">
             <Plus className="size-3.5" />
             Add section
-          </Button>
+          </FormActionButton>
         </form>
 
         <div className="mt-4 flex justify-end">
-          <Button type="submit" form={EDIT_FORM_ID}>
+          <FormActionButton action={boundPublish} withFormData form={EDIT_FORM_ID}>
             Publish text edits as new version
-          </Button>
+          </FormActionButton>
         </div>
       </div>
     </>

@@ -8,6 +8,15 @@ import { assertRole } from "@/lib/authz/scope";
 import { logAudit } from "@/lib/audit";
 import { getSchemaVersionById } from "@/lib/data/forms";
 
+/**
+ * /investigate finding — every exported action below used to let its own `throw new Error(...)`
+ * (or the auth guards') reach the caller uncaught, which every call site relied on via a bare
+ * `<form action={fn}>` + error.tsx. Next.js redacts a thrown Server Action error's real message
+ * in PRODUCTION BUILDS ONLY — the exact "Minified React error #441" root cause already fixed in
+ * app/app/admin/actions.ts, reproduced here. Fixed the same way: every action returns
+ * {error?: string} instead of throwing; callers (app/app/admin/forms/page.tsx, via
+ * form-action-button.tsx) read that directly.
+ */
 function nextVersion(current: string): string {
   const parts = current.split(".").map(Number);
   parts[1] = (parts[1] ?? 0) + 1;
@@ -231,109 +240,129 @@ function commaToOptions(raw: FormDataEntryValue | null): string[] | undefined {
   return items.length > 0 ? items : undefined;
 }
 
-export async function publishEditedSchemaAction(currentVersionId: string, formData: FormData) {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function publishEditedSchemaAction(currentVersionId: string, formData: FormData): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const current = await getSchemaVersionById(currentVersionId);
-  if (!current) throw new Error("Schema version not found.");
-  const sections = await loadEditableSections(currentVersionId);
+    const current = await getSchemaVersionById(currentVersionId);
+    if (!current) throw new Error("Schema version not found.");
+    const sections = await loadEditableSections(currentVersionId);
 
-  const edited = sections.map((section, i) => {
-    const dbSection = current.sections[i];
-    const hasGuidanceFields = formData.has(`whatToInclude__${dbSection.id}`);
-    return {
-      ...section,
-      title: String(formData.get(`sectionTitle__${dbSection.id}`) ?? section.title),
-      whatToInclude: hasGuidanceFields ? linesToList(formData.get(`whatToInclude__${dbSection.id}`)) : section.whatToInclude,
-      whatNotToInclude: hasGuidanceFields ? linesToList(formData.get(`whatNotToInclude__${dbSection.id}`)) : section.whatNotToInclude,
-      requiredEvidence: hasGuidanceFields ? linesToList(formData.get(`requiredEvidence__${dbSection.id}`)) : section.requiredEvidence,
-      definitions: hasGuidanceFields ? linesToDefinitions(formData.get(`definitions__${dbSection.id}`)) : section.definitions,
-      questions: section.questions.map((q, qi) => {
-        const dbQ = dbSection.questions[qi];
-        const isChoiceType = ["dropdown", "multiselect", "radio"].includes(q.type);
-        return {
-          ...q,
-          label: String(formData.get(`label__${dbQ.id}`) ?? q.label),
-          helpText: String(formData.get(`helpText__${dbQ.id}`) ?? q.helpText ?? "") || null,
-          wordLimit: formData.get(`wordLimit__${dbQ.id}`) ? Number(formData.get(`wordLimit__${dbQ.id}`)) : q.wordLimit,
-          required: formData.get(`required__${dbQ.id}`) === "on",
-          mcaMandatory: formData.get(`mcaMandatory__${dbQ.id}`) === "on",
-          options: isChoiceType && formData.has(`options__${dbQ.id}`) ? commaToOptions(formData.get(`options__${dbQ.id}`)) : q.options,
-        };
-      }),
-    };
-  });
+    const edited = sections.map((section, i) => {
+      const dbSection = current.sections[i];
+      const hasGuidanceFields = formData.has(`whatToInclude__${dbSection.id}`);
+      return {
+        ...section,
+        title: String(formData.get(`sectionTitle__${dbSection.id}`) ?? section.title),
+        whatToInclude: hasGuidanceFields ? linesToList(formData.get(`whatToInclude__${dbSection.id}`)) : section.whatToInclude,
+        whatNotToInclude: hasGuidanceFields ? linesToList(formData.get(`whatNotToInclude__${dbSection.id}`)) : section.whatNotToInclude,
+        requiredEvidence: hasGuidanceFields ? linesToList(formData.get(`requiredEvidence__${dbSection.id}`)) : section.requiredEvidence,
+        definitions: hasGuidanceFields ? linesToDefinitions(formData.get(`definitions__${dbSection.id}`)) : section.definitions,
+        questions: section.questions.map((q, qi) => {
+          const dbQ = dbSection.questions[qi];
+          const isChoiceType = ["dropdown", "multiselect", "radio"].includes(q.type);
+          return {
+            ...q,
+            label: String(formData.get(`label__${dbQ.id}`) ?? q.label),
+            helpText: String(formData.get(`helpText__${dbQ.id}`) ?? q.helpText ?? "") || null,
+            wordLimit: formData.get(`wordLimit__${dbQ.id}`) ? Number(formData.get(`wordLimit__${dbQ.id}`)) : q.wordLimit,
+            required: formData.get(`required__${dbQ.id}`) === "on",
+            mcaMandatory: formData.get(`mcaMandatory__${dbQ.id}`) === "on",
+            options: isChoiceType && formData.has(`options__${dbQ.id}`) ? commaToOptions(formData.get(`options__${dbQ.id}`)) : q.options,
+          };
+        }),
+      };
+    });
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, edited);
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, edited);
 
-  await logAudit({
-    actorId: session.user.id,
-    action: "FORM_PUBLISH",
-    entityType: "FormSchemaVersion",
-    entityId: newVersion.id,
-    before: { version: current.version },
-    after: { version: newVersion.version },
-  });
+    await logAudit({
+      actorId: session.user.id,
+      action: "FORM_PUBLISH",
+      entityType: "FormSchemaVersion",
+      entityId: newVersion.id,
+      before: { version: current.version },
+      after: { version: newVersion.version },
+    });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't publish the schema." };
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Structural actions — sections
 // ---------------------------------------------------------------------------
 
-export async function addSectionAction(currentVersionId: string, formData: FormData) {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function addSectionAction(currentVersionId: string, formData: FormData): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const title = String(formData.get("title") ?? "").trim();
-  if (!title) throw new Error("Section title is required.");
+    const title = String(formData.get("title") ?? "").trim();
+    if (!title) throw new Error("Section title is required.");
 
-  const sections = await loadEditableSections(currentVersionId);
-  sections.push({
-    code: String(sections.length + 1), // renumbered anyway in publishNewVersion
-    title,
-    description: null,
-    legalBasis: null,
-    core: false,
-    mcaMandatory: false,
-    whatToInclude: [],
-    whatNotToInclude: [],
-    definitions: undefined,
-    requiredEvidence: [],
-    questions: [],
-  });
+    const sections = await loadEditableSections(currentVersionId);
+    sections.push({
+      code: String(sections.length + 1), // renumbered anyway in publishNewVersion
+      title,
+      description: null,
+      legalBasis: null,
+      core: false,
+      mcaMandatory: false,
+      whatToInclude: [],
+      whatNotToInclude: [],
+      definitions: undefined,
+      requiredEvidence: [],
+      questions: [],
+    });
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
-  await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { addedSection: title } });
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
+    await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { addedSection: title } });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't add the section." };
+  }
 }
 
-export async function removeSectionAction(currentVersionId: string, sectionCode: string) {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function removeSectionAction(currentVersionId: string, sectionCode: string): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const sections = await loadEditableSections(currentVersionId);
-  const removed = sections.find((s) => s.code === sectionCode);
-  const remaining = sections.filter((s) => s.code !== sectionCode);
-  if (remaining.length === sections.length) throw new Error("Section not found.");
+    const sections = await loadEditableSections(currentVersionId);
+    const removed = sections.find((s) => s.code === sectionCode);
+    const remaining = sections.filter((s) => s.code !== sectionCode);
+    if (remaining.length === sections.length) throw new Error("Section not found.");
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, remaining);
-  await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, before: { removedSection: removed?.title } });
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, remaining);
+    await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, before: { removedSection: removed?.title } });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't remove the section." };
+  }
 }
 
-export async function moveSectionAction(currentVersionId: string, sectionCode: string, direction: "up" | "down") {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function moveSectionAction(currentVersionId: string, sectionCode: string, direction: "up" | "down"): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const sections = await loadEditableSections(currentVersionId);
-  const index = sections.findIndex((s) => s.code === sectionCode);
-  if (index === -1) throw new Error("Section not found.");
-  const target = direction === "up" ? index - 1 : index + 1;
-  if (target < 0 || target >= sections.length) return; // already at the edge — no-op
+    const sections = await loadEditableSections(currentVersionId);
+    const index = sections.findIndex((s) => s.code === sectionCode);
+    if (index === -1) throw new Error("Section not found.");
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= sections.length) return {}; // already at the edge — no-op
 
-  [sections[index], sections[target]] = [sections[target], sections[index]];
+    [sections[index], sections[target]] = [sections[target], sections[index]];
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
-  await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { movedSection: sections[target].title, direction } });
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
+    await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { movedSection: sections[target].title, direction } });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't move the section." };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -342,71 +371,86 @@ export async function moveSectionAction(currentVersionId: string, sectionCode: s
 
 const QUESTION_TYPES = ["text", "number", "currency", "date", "dropdown", "multiselect", "radio", "checkbox", "longtext", "file"] as const;
 
-export async function addQuestionAction(currentVersionId: string, sectionCode: string, formData: FormData) {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function addQuestionAction(currentVersionId: string, sectionCode: string, formData: FormData): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const label = String(formData.get("label") ?? "").trim();
-  const type = String(formData.get("type") ?? "text");
-  if (!label) throw new Error("Question label is required.");
-  if (!(QUESTION_TYPES as readonly string[]).includes(type)) throw new Error("Invalid question type.");
-  const optionsRaw = String(formData.get("options") ?? "").trim();
-  const options = optionsRaw ? optionsRaw.split(",").map((o) => o.trim()).filter(Boolean) : undefined;
+    const label = String(formData.get("label") ?? "").trim();
+    const type = String(formData.get("type") ?? "text");
+    if (!label) throw new Error("Question label is required.");
+    if (!(QUESTION_TYPES as readonly string[]).includes(type)) throw new Error("Invalid question type.");
+    const optionsRaw = String(formData.get("options") ?? "").trim();
+    const options = optionsRaw ? optionsRaw.split(",").map((o) => o.trim()).filter(Boolean) : undefined;
 
-  const sections = await loadEditableSections(currentVersionId);
-  const section = sections.find((s) => s.code === sectionCode);
-  if (!section) throw new Error("Section not found.");
+    const sections = await loadEditableSections(currentVersionId);
+    const section = sections.find((s) => s.code === sectionCode);
+    if (!section) throw new Error("Section not found.");
 
-  const existingKeys = new Set(sections.flatMap((s) => s.questions.map((q) => q.fieldKey)));
-  section.questions.push({
-    fieldKey: slugify(label, existingKeys),
-    label,
-    helpText: null,
-    type,
-    options,
-    wordLimit: type === "longtext" ? 200 : null,
-    required: false,
-    mcaMandatory: false,
-    conditionalOn: undefined,
-    columns: undefined,
-    tierGate: undefined,
-    numberOverride: null,
-    consumesLetterSlot: true,
-  });
+    const existingKeys = new Set(sections.flatMap((s) => s.questions.map((q) => q.fieldKey)));
+    section.questions.push({
+      fieldKey: slugify(label, existingKeys),
+      label,
+      helpText: null,
+      type,
+      options,
+      wordLimit: type === "longtext" ? 200 : null,
+      required: false,
+      mcaMandatory: false,
+      conditionalOn: undefined,
+      columns: undefined,
+      tierGate: undefined,
+      numberOverride: null,
+      consumesLetterSlot: true,
+    });
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
-  await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { addedQuestion: label, sectionCode } });
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
+    await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { addedQuestion: label, sectionCode } });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't add the question." };
+  }
 }
 
-export async function removeQuestionAction(currentVersionId: string, sectionCode: string, fieldKey: string) {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function removeQuestionAction(currentVersionId: string, sectionCode: string, fieldKey: string): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const sections = await loadEditableSections(currentVersionId);
-  const section = sections.find((s) => s.code === sectionCode);
-  if (!section) throw new Error("Section not found.");
-  const removed = section.questions.find((q) => q.fieldKey === fieldKey);
-  section.questions = section.questions.filter((q) => q.fieldKey !== fieldKey);
+    const sections = await loadEditableSections(currentVersionId);
+    const section = sections.find((s) => s.code === sectionCode);
+    if (!section) throw new Error("Section not found.");
+    const removed = section.questions.find((q) => q.fieldKey === fieldKey);
+    section.questions = section.questions.filter((q) => q.fieldKey !== fieldKey);
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
-  await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, before: { removedQuestion: removed?.label, sectionCode } });
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
+    await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, before: { removedQuestion: removed?.label, sectionCode } });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't remove the question." };
+  }
 }
 
-export async function moveQuestionAction(currentVersionId: string, sectionCode: string, fieldKey: string, direction: "up" | "down") {
-  const session = await requireSessionOrThrow();
-  assertRole(session.user, ["SUPER_ADMIN"]);
+export async function moveQuestionAction(currentVersionId: string, sectionCode: string, fieldKey: string, direction: "up" | "down"): Promise<{ error?: string }> {
+  try {
+    const session = await requireSessionOrThrow();
+    assertRole(session.user, ["SUPER_ADMIN"]);
 
-  const sections = await loadEditableSections(currentVersionId);
-  const section = sections.find((s) => s.code === sectionCode);
-  if (!section) throw new Error("Section not found.");
+    const sections = await loadEditableSections(currentVersionId);
+    const section = sections.find((s) => s.code === sectionCode);
+    if (!section) throw new Error("Section not found.");
 
-  const index = section.questions.findIndex((q) => q.fieldKey === fieldKey);
-  if (index === -1) throw new Error("Question not found.");
-  const target = direction === "up" ? index - 1 : index + 1;
-  if (target < 0 || target >= section.questions.length) return;
+    const index = section.questions.findIndex((q) => q.fieldKey === fieldKey);
+    if (index === -1) throw new Error("Question not found.");
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= section.questions.length) return {};
 
-  [section.questions[index], section.questions[target]] = [section.questions[target], section.questions[index]];
+    [section.questions[index], section.questions[target]] = [section.questions[target], section.questions[index]];
 
-  const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
-  await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { movedQuestion: fieldKey, sectionCode, direction } });
+    const newVersion = await publishNewVersion(session.user.id, currentVersionId, sections);
+    await logAudit({ actorId: session.user.id, action: "FORM_PUBLISH", entityType: "FormSchemaVersion", entityId: newVersion.id, after: { movedQuestion: fieldKey, sectionCode, direction } });
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't move the question." };
+  }
 }

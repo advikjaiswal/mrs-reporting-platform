@@ -22,7 +22,7 @@ export function EvidenceCell({
   id: string;
   value: string;
   onChange: (v: string) => void;
-  onUpload?: (file: File) => Promise<string>;
+  onUpload?: (file: File) => Promise<{ url?: string; error?: string }>;
 }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +34,12 @@ export function EvidenceCell({
     setError(null);
     setUploading(true);
     try {
-      const url = await onUpload(file);
-      onChange(url);
+      const result = await onUpload(file);
+      if (result.error) setError(result.error);
+      else if (result.url) onChange(result.url);
     } catch (e) {
+      // uploadAttachmentAction returns {error} instead of throwing — this catch is only a
+      // backstop for a genuinely unexpected failure, not the primary path.
       setError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
       setUploading(false);

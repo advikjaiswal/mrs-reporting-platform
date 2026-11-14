@@ -52,7 +52,7 @@ export function FormQuestionPanel({
   section: FormSection;
   answers: Answers;
   onFieldChange: (fieldId: string, value: unknown) => void;
-  onFileUpload?: (fieldId: string, file: File) => Promise<string>;
+  onFileUpload?: (fieldId: string, file: File) => Promise<{ url?: string; error?: string }>;
   /** PRD checklist §1 — tier-based conditional visibility. Omitted entirely on the public preview form, which has no concept of a grantee tier and shows every field regardless. */
   tier?: "A" | "B" | "C";
   /** Applied to the inner content div only, never the scroll container itself — pointer-events-none

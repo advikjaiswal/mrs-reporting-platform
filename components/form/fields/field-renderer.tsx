@@ -26,7 +26,7 @@ export function FieldRenderer({
   value: unknown;
   onChange: (value: unknown) => void;
   numberLabel?: string;
-  onFileUpload?: (file: File) => Promise<string>;
+  onFileUpload?: (file: File) => Promise<{ url?: string; error?: string }>;
   /** Derived/computed fields (e.g. Section 2's auto-calculated totals) — shown as plain text, never an editable input. */
   readOnly?: boolean;
   readOnlyDisplay?: string;
