@@ -5,7 +5,7 @@ import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/db/client";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function loginAction(_prevState: { error?: string } | undefined, formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -20,7 +20,7 @@ export async function loginAction(_prevState: { error?: string } | undefined, fo
   // login is hit by many legitimate different people sharing one office IP, not a rare
   // one-time action.
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(h);
   const allowed = await checkRateLimit(`login:${ip}`, 20, 15 * 60 * 1000);
   if (!allowed) return { error: "Too many login attempts from this connection. Please wait a few minutes and try again." };
 

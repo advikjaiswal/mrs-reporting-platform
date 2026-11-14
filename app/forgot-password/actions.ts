@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { issuePasswordResetToken } from "@/lib/password-reset";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const GENERIC_MESSAGE = "If that email is registered, we've sent a link to reset your password.";
 
@@ -41,7 +41,7 @@ export async function requestPasswordResetAction(
 ): Promise<{ message: string }> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(h);
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
 
   if (email) {

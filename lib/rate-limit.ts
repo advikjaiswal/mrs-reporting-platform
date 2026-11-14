@@ -1,6 +1,30 @@
 import { prisma } from "@/lib/db/client";
 
 /**
+ * Live-verified finding (`cf-connecting-ip` + `x-forwarded-for` from the same request logged
+ * to different, genuinely-distinct Cloudflare edge IPs across a tight loop of real attempts)
+ * — `ia.vic.org.in` sits behind Cloudflare, whose anycast network means the connection Vercel
+ * actually sees is a different Cloudflare edge node practically every request, NOT the real
+ * visitor. `x-forwarded-for`'s first entry was therefore never the real client IP for traffic
+ * through the custom domain, which silently broke every IP-based rate limit in this app
+ * (login, register, signup/user, forgot-password all used this same extraction) — not a
+ * theoretical gap, confirmed live: 23 real login attempts from one unchanging test machine
+ * landed under 3 different keys, none anywhere near the threshold.
+ *
+ * `cf-connecting-ip` is Cloudflare's own header, set authoritatively to the real visitor IP
+ * and not influenced by its anycast routing. It is NOT a universal fix on its own — the raw
+ * `*.vercel.app` domain is still live and bypasses Cloudflare entirely, so a request straight
+ * to that domain could forge this header with no Cloudflare in between to overwrite it. This
+ * closes the common-path bug (real traffic through the actual custom domain); the
+ * direct-origin bypass is a separate, bigger call (block/redirect the raw Vercel domain, or
+ * verify requests actually came through Cloudflare) flagged separately, not silently handled
+ * here.
+ */
+export function getClientIp(h: Headers): string {
+  return h.get("cf-connecting-ip")?.trim() || h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+}
+
+/**
  * /review finding — org self-registration and forgot-password are brand-new, fully public,
  * unauthenticated endpoints with no throttle at all, unlike login (which already has
  * failedLoginAttempts/lockedUntil). Without this, either could be hit in a tight loop: to

@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db/client";
 import { logAudit } from "@/lib/audit";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 /**
  * Client follow-up round 3 — "Create a User Profile" as a fully independent flow, no token.
@@ -33,7 +33,7 @@ export async function createUserProfileAction(
   if (password !== confirmPassword) return { error: "Passwords don't match." };
 
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(h);
   const allowed = await checkRateLimit(`signup-user:${ip}`, 5, 60 * 60 * 1000);
   if (!allowed) return { error: "Too many attempts from this connection recently. Please try again later." };
 

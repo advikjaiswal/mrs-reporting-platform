@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/db/client";
 import { uniqueOrgSlug } from "@/lib/org-slug";
 import { notifyRoles } from "@/lib/notify";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 /**
  * Client follow-up round 3 — "the requirement that users remain on the same page after
@@ -33,7 +33,7 @@ export async function registerOrganisationAction(
   if (!name || !orgType) return { error: "Organisation name and type are required." };
 
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const ip = getClientIp(h);
   const allowed = await checkRateLimit(`register:${ip}`, 5, 60 * 60 * 1000);
   if (!allowed) return { error: "Too many registrations from this connection recently. Please try again later." };
 
