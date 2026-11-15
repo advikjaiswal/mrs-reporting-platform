@@ -1,11 +1,26 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
+import { isActive } from "@/lib/authz/session";
 import { LoginForm } from "./login-form";
 
+/**
+ * /investigate finding (live H1 verification) — this used to redirect to /app on any valid
+ * JWT (`auth()` alone), which doesn't check `active` the same way `requireSessionOrRedirect`
+ * does. A deactivated user's JWT is still cryptographically valid for up to 12h (that's the
+ * whole gap H1 closed at the page/action level) — so visiting any /app/* page correctly
+ * bounced them to /login (requireSessionOrRedirect sees `active: false`), but THIS page then
+ * saw the same still-valid JWT and bounced them straight back to /app, which bounced them
+ * back here again: an infinite redirect loop ending in ERR_TOO_MANY_REDIRECTS instead of a
+ * clean sign-in screen. Caught live: the actual data-access boundary never failed (a
+ * deactivated user never reached any protected page or action), but the failure mode for
+ * them was a broken browser error instead of being dropped back at login. Fixed by checking
+ * `active` here too — a deactivated user now just sees the normal sign-in form, consistent
+ * with auth.ts's authorize() already refusing their next login attempt either way.
+ */
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string }> }) {
   const session = await auth();
-  if (session?.user) redirect("/app");
+  if (session?.user && (await isActive(session.user.id))) redirect("/app");
   const { callbackUrl } = await searchParams;
 
   return (

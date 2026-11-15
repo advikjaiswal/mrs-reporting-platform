@@ -13,7 +13,11 @@ import type { Session } from "next-auth";
  * here closes the gap at the one real chokepoint, without touching the Edge-runtime route
  * gate (proxy.ts), which deliberately stays DB-free (see auth.config.ts's own comment).
  */
-async function isActive(userId: string): Promise<boolean> {
+/**
+ * Exported (was a private helper) — /login's own page needs this too (see its own comment),
+ * not just the two guards below.
+ */
+export async function isActive(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { active: true } });
   return Boolean(user?.active);
 }
