@@ -6,6 +6,28 @@ import { logAudit } from "@/lib/audit";
 const RESET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * /review finding (deep-dive pass) — `user.name` below used to be interpolated straight into
+ * this email's HTML body unescaped. It's a free-text field the account owner chose themselves
+ * at signup (`createUserProfileAction`, which also doesn't verify the `email` they typed in —
+ * a documented, accepted tradeoff on its own). Chained together: anyone could self-register a
+ * name containing HTML markup against an arbitrary, unverified email address, then have a VIC
+ * admin's "send password reset link" action deliver that markup, embedded in a real email, to
+ * whatever inbox was typed in — not necessarily the registrant's own. Low real-world severity
+ * on its own (most HTML email clients neutralize `<script>`/event-handler execution, and
+ * Resend isn't even configured in this deployment yet), but there's no reason to leave a free
+ * trust boundary (anyone-chosen display name) unescaped in an HTML body when escaping it costs
+ * nothing and breaks nothing for a legitimate name.
+ */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * /review finding — sendPasswordResetLinkAction (admin-triggered) and
  * requestPasswordResetAction (self-service) independently duplicated the token generation,
  * TTL, link shape, and email copy. Pulled into one function both call, so there's one place
@@ -28,7 +50,7 @@ export async function issuePasswordResetToken(
   const emailResult = await sendEmail({
     to: user.email,
     subject: "Reset your MRS Reporting Platform password",
-    html: `<p>Hi ${user.name},</p><p>Use the link below to set a new password. It expires in 24 hours and can only be used once.</p><p><a href="${link}">${link}</a></p><p>If you didn't expect this, you can ignore this email.</p>`,
+    html: `<p>Hi ${escapeHtml(user.name)},</p><p>Use the link below to set a new password. It expires in 24 hours and can only be used once.</p><p><a href="${link}">${link}</a></p><p>If you didn't expect this, you can ignore this email.</p>`,
   });
 
   await logAudit({ actorId, action: "PASSWORD_RESET_LINK_SENT", entityType: "User", entityId: user.id, after: { emailSent: emailResult.sent } });

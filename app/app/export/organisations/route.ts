@@ -13,9 +13,20 @@ import type { ThematicArea } from "@/types";
  * "additional analytical value" distinct from both the raw Submissions list and the
  * per-question wide-format Answers export. Honors the same theme/tier/orgs dashboard filters
  * so a download always matches exactly what's on screen.
+ *
+ * /review finding (deep-dive pass) — unlike its sibling (app/app/export/submissions/route.ts),
+ * this never caught its own requireSessionOrThrow(), so an unauthenticated/deactivated request
+ * fell through to a generic uncaught-exception 500 instead of a clean 401 — same gate, two
+ * different (and in this one's case, wrong) outcomes for the identical failure. Matched to the
+ * sibling route's handling.
  */
 export async function GET(request: Request) {
-  const session = await requireSessionOrThrow();
+  let session;
+  try {
+    session = await requireSessionOrThrow();
+  } catch {
+    return Response.json({ error: "Not authenticated" }, { status: 401 });
+  }
   const params = new URL(request.url).searchParams;
   const theme = params.get("theme");
   const tier = params.get("tier");
