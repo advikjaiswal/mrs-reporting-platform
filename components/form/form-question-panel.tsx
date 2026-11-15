@@ -61,13 +61,33 @@ export function FormQuestionPanel({
 }) {
   useFinancialAutoCalc(section, answers, onFieldChange);
 
-  // Letters are assigned only to fields actually visible to this grantee right now, so a
-  // conditional field being hidden never produces a gap like "1r" jumping straight to "1t".
-  const visibleFields = section.fields.filter((field) => {
+  function isVisible(field: FormSection["fields"][number]): boolean {
     if (field.conditionalOn && answers[field.conditionalOn.fieldId] !== field.conditionalOn.equals) return false;
     if (field.tierGate && tier && !field.tierGate.includes(tier)) return false;
     return true;
+  }
+
+  /**
+   * /review finding (deep-dive pass) — letters used to be assigned only to fields actually
+   * visible to THIS grantee, so a hidden conditional/tier-gated field never left a gap. But
+   * lib/submission-export.ts's wideColumnsForSchema() and lib/submission-pdf.tsx both number
+   * by the question's STATIC position in the schema (so CSV/PDF columns stay stable across
+   * every submission on the same schema version) — so for any org missing a conditional or
+   * tier-gated field, the same question got a DIFFERENT letter on the live form than in that
+   * same org's own exported report. Fixed to assign every field its static-position letter
+   * first (iterating the FULL field list, same as the export), THEN filter to only render the
+   * ones actually visible — so a number means the same thing everywhere it's shown, at the
+   * cost of a hidden field now leaving a visible gap (e.g. "1a", "1c" with "1b" hidden)
+   * instead of silently relettering everything after it.
+   */
+  let letterIndex = 0;
+  const numberedFields = section.fields.map((field) => {
+    const consumesSlot = !field.numberOverride || field.consumesLetterSlot !== false;
+    const numberLabel = field.numberOverride ? `${field.numberOverride} ` : `${section.code}${letterFor(letterIndex)}. `;
+    if (consumesSlot) letterIndex++;
+    return { field, numberLabel };
   });
+  const visibleFields = numberedFields.filter(({ field }) => isVisible(field));
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -80,33 +100,22 @@ export function FormQuestionPanel({
           {section.legalBasis && <p className="mt-1 text-xs text-muted-foreground">{section.legalBasis}</p>}
         </div>
         <div>
-          {(() => {
-            let letterIndex = 0;
-            return visibleFields.map((field) => {
-              const isAutoCalc = AUTO_CALC_FIELD_IDS.has(field.id);
-              const displayValue = isAutoCalc ? answers[field.id] : undefined;
-              // A field.numberOverride (e.g. "1l.1") is used verbatim. It still consumes a
-              // letter slot by default (consumesLetterSlot !== false) — it's still "the next
-              // field in sequence", just custom-labeled — so later fields keep their original
-              // letters. Only a field explicitly opted out (consumesLetterSlot: false, for a
-              // second override inserted alongside the first) leaves the counter untouched.
-              const consumesSlot = !field.numberOverride || field.consumesLetterSlot !== false;
-              const numberLabel = field.numberOverride ? `${field.numberOverride} ` : `${section.code}${letterFor(letterIndex)}. `;
-              if (consumesSlot) letterIndex++;
-              return (
-                <FieldRenderer
-                  key={`${section.id}:${field.id}`}
-                  field={field.id === "remarks" ? { ...field, label: "Remarks for this section" } : field}
-                  value={answers[field.id]}
-                  onChange={(v) => onFieldChange(field.id, v)}
-                  numberLabel={numberLabel}
-                  onFileUpload={onFileUpload ? (file) => onFileUpload(field.id, file) : undefined}
-                  readOnly={isAutoCalc}
-                  readOnlyDisplay={isAutoCalc ? `₹${Number(displayValue ?? 0).toLocaleString("en-IN")}` : undefined}
-                />
-              );
-            });
-          })()}
+          {visibleFields.map(({ field, numberLabel }) => {
+            const isAutoCalc = AUTO_CALC_FIELD_IDS.has(field.id);
+            const displayValue = isAutoCalc ? answers[field.id] : undefined;
+            return (
+              <FieldRenderer
+                key={`${section.id}:${field.id}`}
+                field={field.id === "remarks" ? { ...field, label: "Remarks for this section" } : field}
+                value={answers[field.id]}
+                onChange={(v) => onFieldChange(field.id, v)}
+                numberLabel={numberLabel}
+                onFileUpload={onFileUpload ? (file) => onFileUpload(field.id, file) : undefined}
+                readOnly={isAutoCalc}
+                readOnlyDisplay={isAutoCalc ? `₹${Number(displayValue ?? 0).toLocaleString("en-IN")}` : undefined}
+              />
+            );
+          })}
         </div>
       </div>
     </div>
