@@ -37,7 +37,14 @@ export default async function ImpactDashboardPage({
     projectStatus: params.projectStatus,
   });
 
-  const isComparing = params.compare === "1" && orgSlugs && orgSlugs.length >= 2;
+  // /review finding (deep-dive pass) — this used to read `allData` directly regardless of
+  // `yearMatches`, unlike the normal (non-comparing) path two lines up, which honestly shows
+  // "no data for that year" via an empty org allow-list. A hand-crafted `?fy=<wrong
+  // year>&compare=1&orgs=a,b` would silently ignore the year filter in comparison mode while
+  // the exact same URL without `compare=1` correctly showed nothing — no visible effect today
+  // since only one real reporting year exists, but a real filter bypass the moment a second
+  // year is added.
+  const isComparing = yearMatches && params.compare === "1" && orgSlugs && orgSlugs.length >= 2;
   const comparisonMetrics = isComparing ? compareOrganisations(allData, orgSlugs!) : [];
 
   return (

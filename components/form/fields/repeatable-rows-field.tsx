@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,18 +24,64 @@ interface RepeatableRowsFieldProps {
   onFileUpload?: (rowIndex: number, colId: string, file: File) => Promise<{ url?: string; error?: string }>;
 }
 
-function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<RepeatableRowsFieldProps, "label">) {
+/**
+ * /review finding (deep-dive pass) — real, reproducible bug: EvidenceCell's own `onChange`
+ * only fires asynchronously, after its upload's network round-trip resolves. It used to be
+ * wired as `(v) => updateCell(i, c.id, v)`, where `updateCell` closed over THIS render's
+ * `rows` array and plain positional index `i` at the moment the upload started. If the user
+ * removed an EARLIER row in the same table before that upload finished, two different rows'
+ * positions shift — so by the time the upload resolved and called that stale closure, it
+ * either wrote the new evidence URL into the WRONG row, or (worse) overwrote the current
+ * (now-shorter) `rows` array with the stale 3-row snapshot it still held — silently
+ * resurrecting the row the user had just deleted. Not a race that needs adversarial timing:
+ * any evidence upload that takes a moment (which is the normal case) racing an unrelated
+ * "remove row" click anywhere earlier in the same table reproduces it.
+ *
+ * Fixed with stable per-row ids (assigned once per row, independent of its current array
+ * position) used for both the React `key` — so an in-flight EvidenceCell's own local
+ * `uploading`/`error` state survives an unrelated row's removal instead of being silently
+ * unmounted — and for resolving a pending update to whatever position that row holds at
+ * COMPLETION time, via always-current refs (not the render-time closure) for `rows`/`rowIds`/
+ * `onChange`. A row removed out from under a still-in-flight update is correctly a no-op
+ * (nothing left to write into) instead of corrupting a different row.
+ */
+function RowsTable({
+  columns,
+  rows,
+  rowIds,
+  onChange,
+  onAddRow,
+  onRemoveRow,
+  id,
+  onFileUpload,
+}: Omit<RepeatableRowsFieldProps, "label" | "onChange"> & {
+  rowIds: string[];
+  onChange: (rows: RowData[]) => void;
+  onAddRow: () => void;
+  onRemoveRow: (rowIndex: number) => void;
+}) {
+  const rowsRef = useRef(rows);
+  const rowIdsRef = useRef(rowIds);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    rowsRef.current = rows;
+    rowIdsRef.current = rowIds;
+    onChangeRef.current = onChange;
+  }, [rows, rowIds, onChange]);
+
   function updateCell(rowIndex: number, colId: string, value: string) {
     const next = rows.map((r, i) => (i === rowIndex ? { ...r, [colId]: value } : r));
     onChange(next);
   }
 
-  function addRow() {
-    onChange([...rows, Object.fromEntries(columns.map((c) => [c.id, ""]))]);
-  }
-
-  function removeRow(rowIndex: number) {
-    onChange(rows.filter((_, i) => i !== rowIndex));
+  /** For EvidenceCell's onChange only — called after an async upload resolves, so it must
+   *  resolve `rowId` against the CURRENT rows/rowIds (via refs), never the stale snapshot
+   *  closed over when the upload started. */
+  function updateCellByStableId(rowId: string, colId: string, value: string) {
+    const currentIndex = rowIdsRef.current.indexOf(rowId);
+    if (currentIndex === -1) return; // that row was removed while the upload was in flight
+    const next = rowsRef.current.map((r, i) => (i === currentIndex ? { ...r, [colId]: value } : r));
+    onChangeRef.current(next);
   }
 
   return (
@@ -54,7 +100,7 @@ function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<Repeatabl
         </TableHeader>
         <TableBody>
           {rows.map((row, i) => (
-            <TableRow key={i}>
+            <TableRow key={rowIds[i] ?? i}>
               {columns.map((c) => (
                 <TableCell key={c.id} className="min-w-[140px]">
                   {c.type === "variance" ? (
@@ -65,7 +111,7 @@ function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<Repeatabl
                     <EvidenceCell
                       id={`${id}-${i}-${c.id}`}
                       value={row[c.id] ?? ""}
-                      onChange={(v) => updateCell(i, c.id, v)}
+                      onChange={(v) => updateCellByStableId(rowIds[i], c.id, v)}
                       onUpload={onFileUpload ? (file) => onFileUpload(i, c.id, file) : undefined}
                     />
                   ) : c.type === "dropdown" && c.options ? (
@@ -93,7 +139,7 @@ function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<Repeatabl
                 </TableCell>
               ))}
               <TableCell>
-                <Button variant="ghost" size="icon-sm" onClick={() => removeRow(i)}>
+                <Button variant="ghost" size="icon-sm" onClick={() => onRemoveRow(i)}>
                   <Trash2 className="size-3.5 text-muted-foreground" />
                 </Button>
               </TableCell>
@@ -109,7 +155,7 @@ function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<Repeatabl
         </TableBody>
       </Table>
       <div className="border-t border-border p-2">
-        <Button variant="ghost" size="sm" onClick={addRow}>
+        <Button variant="ghost" size="sm" onClick={onAddRow}>
           <Plus className="size-3.5" />
           Add row
         </Button>
@@ -120,6 +166,19 @@ function RowsTable({ columns, rows, onChange, id, onFileUpload }: Omit<Repeatabl
 
 export function RepeatableRowsField({ columns, rows, onChange, id, label, onFileUpload }: RepeatableRowsFieldProps) {
   const [expanded, setExpanded] = useState(false);
+  // crypto.randomUUID() rather than a ref-backed counter — this project's lint rules forbid
+  // reading a ref during render, including inside a useState lazy initializer.
+  const [rowIds, setRowIds] = useState<string[]>(() => rows.map(() => crypto.randomUUID()));
+
+  function addRow() {
+    setRowIds((ids) => [...ids, crypto.randomUUID()]);
+    onChange([...rows, Object.fromEntries(columns.map((c) => [c.id, ""]))]);
+  }
+
+  function removeRow(rowIndex: number) {
+    setRowIds((ids) => ids.filter((_, i) => i !== rowIndex));
+    onChange(rows.filter((_, i) => i !== rowIndex));
+  }
 
   return (
     <div>
@@ -129,14 +188,14 @@ export function RepeatableRowsField({ columns, rows, onChange, id, label, onFile
           Expand table
         </Button>
       </div>
-      <RowsTable columns={columns} rows={rows} onChange={onChange} id={id} onFileUpload={onFileUpload} />
+      <RowsTable columns={columns} rows={rows} rowIds={rowIds} onChange={onChange} onAddRow={addRow} onRemoveRow={removeRow} id={id} onFileUpload={onFileUpload} />
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent className="flex max-h-[90vh] w-full max-w-[96vw] flex-col sm:max-w-[96vw]">
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-auto">
-            <RowsTable columns={columns} rows={rows} onChange={onChange} id={`${id}-expanded`} onFileUpload={onFileUpload} />
+            <RowsTable columns={columns} rows={rows} rowIds={rowIds} onChange={onChange} onAddRow={addRow} onRemoveRow={removeRow} id={`${id}-expanded`} onFileUpload={onFileUpload} />
           </div>
         </DialogContent>
       </Dialog>

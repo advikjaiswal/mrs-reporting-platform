@@ -35,12 +35,36 @@ function isEmpty(value: unknown): boolean {
   return false;
 }
 
-/** Of a schema version's mcaMandatory fields, how many are filled in this submission's answers? */
+/**
+ * Of a schema version's mcaMandatory fields, how many are filled in this submission's answers?
+ *
+ * /review finding (deep-dive pass) — unlike its sibling sectionCompletionSummary just below,
+ * this wasn't tier/conditional-aware: an MCA-mandatory field that's also tier-gated or
+ * conditionally hidden would count as "missing" for a grantee who never had the chance to see
+ * it at all. Confirmed via prisma/seed.ts that no live field today actually combines
+ * mcaMandatory with tierGate/conditionalOn, so this had zero real-world effect yet — fixed
+ * anyway, to the same visibility rule sectionCompletionSummary already uses, so a future Form
+ * Builder edit can't silently reintroduce this gap.
+ */
 export function mcaCompletion(
-  schema: { sections: { code: string; questions: { fieldKey: string; mcaMandatory: boolean }[] }[] },
-  answers: Record<string, Record<string, unknown>>
+  schema: { sections: { code: string; questions: { fieldKey: string; mcaMandatory: boolean; conditionalOn: unknown; tierGate: unknown }[] }[] },
+  answers: Record<string, Record<string, unknown>>,
+  tier: "A" | "B" | "C"
 ): { total: number; filled: number; pct: number } {
-  const mandatory = schema.sections.flatMap((s) => s.questions.filter((q) => q.mcaMandatory).map((q) => ({ sectionKey: sectionKeyFromCode(s.code), fieldKey: q.fieldKey })));
+  const mandatory = schema.sections.flatMap((s) => {
+    const sectionKey = sectionKeyFromCode(s.code);
+    const sectionAnswers = answers[sectionKey] ?? {};
+    return s.questions
+      .filter((q) => {
+        if (!q.mcaMandatory) return false;
+        const cond = q.conditionalOn as { fieldId: string; equals: string } | null;
+        if (cond && sectionAnswers[cond.fieldId] !== cond.equals) return false;
+        const gate = q.tierGate as ("A" | "B" | "C")[] | null;
+        if (gate && !gate.includes(tier)) return false;
+        return true;
+      })
+      .map((q) => ({ sectionKey, fieldKey: q.fieldKey }));
+  });
   if (mandatory.length === 0) return { total: 0, filled: 0, pct: 100 };
   const filled = mandatory.filter((f) => !isEmpty(answers[f.sectionKey]?.[f.fieldKey])).length;
   return { total: mandatory.length, filled, pct: Math.round((filled / mandatory.length) * 100) };

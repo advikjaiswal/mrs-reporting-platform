@@ -47,7 +47,7 @@ export default function SubmissionsPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" render={<Link href={`/annual-report/${o.slug}`} />} nativeButton={false}>
-                      {o.submissionStatus === "Submitted" ? "View form" : "Continue form"}
+                      {o.submissionStatus === "Submitted" ? "View form" : o.submissionStatus === "In Progress" ? "Continue form" : "Fill form"}
                     </Button>
                   </TableCell>
                 </TableRow>

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { orgScopeWhere, type AppUser } from "@/lib/authz/scope";
 import { tierForGrant, type GranteeTier } from "./tier";
-import { RISK_CATEGORY_LABELS, type SustainabilityProjectValue, type ScalingRecordValue, type ConvergenceRecordValue, type RiskProjectValue } from "@/lib/section12-config";
+import { RISK_CATEGORY_LABELS, MECHANISM_DEFS, type SustainabilityProjectValue, type ScalingRecordValue, type ConvergenceRecordValue, type RiskProjectValue } from "@/lib/section12-config";
 import { getActiveSchemaVersion, sectionKeyFromCode } from "./forms";
 
 /**
@@ -447,11 +447,18 @@ export async function getImpactDashboardData(user: AppUser): Promise<ImpactDashb
     const a12 = record(answers.a12);
     const sustainabilityProjects = Array.isArray(a12.sustainabilityProjects) ? (a12.sustainabilityProjects as SustainabilityProjectValue[]) : [];
     for (const project of sustainabilityProjects) {
-      for (const entry of project.mechanisms ?? []) {
-        if (!entry.checked) continue;
+      // /review finding (deep-dive pass) — a mechanism entry carries no name of its own; it's
+      // a parallel array to MECHANISM_DEFS (same index = same mechanism, see
+      // emptySustainabilityProject()), the exact pattern already used for risk categories
+      // below (RISK_CATEGORY_LABELS[i]). This loop dropped the index and hardcoded the
+      // literal string "Mechanism" for every single row — every sustainability mechanism on
+      // the Impact Dashboard showed the same meaningless label instead of which mechanism
+      // (Exit strategy, Institutional ownership transfer, ...) was actually reported.
+      (project.mechanisms ?? []).forEach((entry, i) => {
+        if (!entry.checked) return;
         const functionalityStatus = str(entry.fields?.["Functionality status"]) || "Not assessed";
-        data.sustainability.push({ ...ref, project: project.name || "Unnamed project", mechanism: "Mechanism", functionalityStatus });
-      }
+        data.sustainability.push({ ...ref, project: project.name || "Unnamed project", mechanism: MECHANISM_DEFS[i]?.name ?? "Mechanism", functionalityStatus });
+      });
     }
     const scalingRecords = Array.isArray(a12.scalingRecords) ? (a12.scalingRecords as ScalingRecordValue[]) : [];
     for (const r of scalingRecords) {
@@ -529,9 +536,16 @@ export function compareOrganisations(data: ImpactDashboardData, orgSlugs: string
       const spent = ref.cumulativeExpenditure;
       const outputs = data.outputs.filter((o) => o.orgSlug === slug);
       const outcomes = data.outcomes.filter((o) => o.orgSlug === slug);
+      // /review finding (deep-dive pass) — this used to independently filter out target<=0
+      // rows and cap each row at 100% before averaging, while lib/submission-transform.ts's
+      // own pct()/average() (the source of org.achievement.outputPct/outcomePct everywhere
+      // else this app shows achievement %) counts a target<=0 row as 0% and never caps. Same
+      // org, same submitted data, two different numbers depending on whether you're looking
+      // at the Comparison panel or anywhere else — matched to the established convention.
       const avgPct = (rows: { target: number; actual: number }[]) => {
-        const pcts = rows.filter((r) => r.target > 0).map((r) => Math.min(100, Math.round((r.actual / r.target) * 100)));
-        return pcts.length > 0 ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : 0;
+        if (rows.length === 0) return 0;
+        const pcts = rows.map((r) => (r.target > 0 ? Math.round((r.actual / r.target) * 100) : 0));
+        return Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
       };
       const projects = data.projects.filter((p) => p.orgSlug === slug);
       const risks = data.risks.filter((r) => r.orgSlug === slug);

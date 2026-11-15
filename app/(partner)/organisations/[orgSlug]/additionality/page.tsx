@@ -1,16 +1,34 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { Badge } from "@/components/ui/badge";
-import { getOrgBySlug } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug } from "@/lib/live-selectors";
 import { getAdditionalityProfile } from "@/data/narratives";
 
-export default async function OrgAdditionalityPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
-  if (!org) notFound();
+export default function OrgAdditionalityPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset, ready } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
+  if (ready && !org) notFound();
+  if (!org) return null;
 
+  // getAdditionalityProfile is seed-only narrative data (data/narratives.ts) — no live/
+  // localStorage equivalent (the mock form doesn't capture these fields into the
+  // submission override). A custom org, or any org this profile was never authored for,
+  // genuinely has nothing recorded here — that's an empty state, not a 404; the ORG
+  // itself was found and is real.
   const profile = getAdditionalityProfile(org.id);
-  if (!profile) notFound();
+  if (!profile) {
+    return (
+      <div className="p-6">
+        <ChartPanel title="Additionality">
+          <p className="py-8 text-center text-sm text-muted-foreground">No additionality narrative recorded yet for {org.name}.</p>
+        </ChartPanel>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 p-6">

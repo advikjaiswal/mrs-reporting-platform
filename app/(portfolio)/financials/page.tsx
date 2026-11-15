@@ -93,7 +93,7 @@ export default function FinancialsPage() {
                   <TableCell className="font-medium">{r.name}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.grantReceivedCr.toFixed(1)}</TableCell>
                   <TableCell className="text-right tabular-nums">{r.expenditureCr.toFixed(1)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{Math.round((r.expenditureCr / r.grantReceivedCr) * 100)}%</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.grantReceivedCr > 0 ? Math.round((r.expenditureCr / r.grantReceivedCr) * 100) : 0}%</TableCell>
                 </TableRow>
               ))}
             </TableBody>

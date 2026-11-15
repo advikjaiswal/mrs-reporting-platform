@@ -1,18 +1,23 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import Link from "next/link";
 import { FileEdit } from "lucide-react";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SubmissionStatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
-import { getOrgBySlug, getProgrammesByOrg } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug, liveGetProgrammesByOrg } from "@/lib/live-selectors";
 
-export default async function OrgSubmissionsPage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
-  if (!org) notFound();
+export default function OrgSubmissionsPage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset, ready } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
+  if (ready && !org) notFound();
+  if (!org) return null;
 
-  const programmes = getProgrammesByOrg(org.id);
+  const programmes = liveGetProgrammesByOrg(dataset, org.id);
   const priorCompleted = programmes.some((p) => p.status === "Completed");
 
   return (

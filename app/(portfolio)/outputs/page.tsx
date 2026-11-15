@@ -61,7 +61,7 @@ export default function OutputsPage() {
                   <TableCell className="text-right tabular-nums">{formatIndianNumber(o.annualTarget)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatIndianNumber(o.annualActual)}</TableCell>
                   <TableCell className="text-right">
-                    <InlineMeter pct={Math.round((o.annualActual / o.annualTarget) * 100)} />
+                    <InlineMeter pct={o.annualTarget > 0 ? Math.round((o.annualActual / o.annualTarget) * 100) : 0} />
                   </TableCell>
                 </TableRow>
               ))}

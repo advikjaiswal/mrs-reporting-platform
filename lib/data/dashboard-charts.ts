@@ -1,7 +1,6 @@
 import type { RealOrgSummary } from "./organisations";
-import { prisma } from "@/lib/db/client";
-import { THEMATIC_TO_DISPLAY } from "./thematic";
 import { tierForGrant, type GranteeTier } from "./tier";
+import { projectCountsFromAnswers } from "./project-counts";
 import { STATUS, CATEGORICAL_SEQUENCE } from "@/lib/chart-colors";
 import type { ThematicArea } from "@/types/common";
 import { THEMATIC_AREAS } from "@/types/common";
@@ -19,8 +18,6 @@ function average(values: number[]): number {
  * organisations (checklist §6 "filters for reporting year, tier and project").
  */
 export async function getPortfolioChartData(summaries: RealOrgSummary[]) {
-  const orgIds = summaries.map((s) => s.org.id);
-
   // Submission status donut
   const submissionStatus = [
     { label: "Submitted", value: summaries.filter((s) => s.org.submissionStatus === "Submitted").length, color: STATUS.good },
@@ -28,19 +25,22 @@ export async function getPortfolioChartData(summaries: RealOrgSummary[]) {
     { label: "Not Started", value: summaries.filter((s) => s.org.submissionStatus === "Not Started").length, color: STATUS.muted },
   ].filter((d) => d.value > 0);
 
-  // Organisation status donut — an org counts as Completed only once every one of its real Programme rows is Completed
-  const programmesForStatus = await prisma.programme.findMany({ where: { organisationId: { in: orgIds } }, select: { organisationId: true, status: true } });
-  const programmesByOrg = new Map<string, string[]>();
-  for (const p of programmesForStatus) {
-    const list = programmesByOrg.get(p.organisationId) ?? [];
-    list.push(p.status);
-    programmesByOrg.set(p.organisationId, list);
-  }
+  // /review finding (deep-dive pass) — both charts below used to read the orphaned
+  // `Programme` table directly (prisma.programme.findMany), which CLAUDE.md's own "Known
+  // limitations" section says nothing reads anymore — false for this file specifically.
+  // Nothing in the real submission flow ever writes a Programme row (only prisma/seed.ts
+  // and the backup cron touch it), so for any organisation created or reporting after the
+  // initial seed, these two charts silently rendered empty forever — the exact same
+  // staleness bug the Overview/Portfolio KPI tiles were already fixed for (switched to
+  // Submission.answers.a3.projects via lib/data/project-counts.ts), just never propagated
+  // to these two chart computations in this same file. Fixed the same way.
+  const projectCountsByOrg = summaries.map((s) => ({ org: s.org, counts: projectCountsFromAnswers(s.submission?.answers) }));
+
+  // Organisation status donut — an org counts as Completed only once every one of its real
+  // projects is Completed (an org with zero projects counted as "Ongoing" before too).
   const orgStatusCounts = { ongoing: 0, completed: 0 };
-  for (const id of orgIds) {
-    const statuses = programmesByOrg.get(id) ?? [];
-    const allCompleted = statuses.length > 0 && statuses.every((s) => s === "COMPLETED");
-    if (allCompleted) orgStatusCounts.completed++;
+  for (const { counts } of projectCountsByOrg) {
+    if (counts.total > 0 && counts.completed === counts.total) orgStatusCounts.completed++;
     else orgStatusCounts.ongoing++;
   }
   const organisationStatus = [
@@ -48,12 +48,14 @@ export async function getPortfolioChartData(summaries: RealOrgSummary[]) {
     { label: "Completed", value: orgStatusCounts.completed, color: CATEGORICAL_SEQUENCE[0] },
   ].filter((d) => d.value > 0);
 
-  // Programmes by thematic area (ranked bar) — real Programme rows
-  const programmes = await prisma.programme.findMany({ where: { organisationId: { in: orgIds } }, select: { thematicArea: true } });
+  // Programmes by thematic area (ranked bar) — a project row has no theme of its own (only
+  // the org does, and an org can carry more than one), so each org's real project total is
+  // attributed to every theme it's tagged with — same multi-theme convention this file's
+  // achievementByTheme() below already uses (an org counted once per theme it belongs to).
   const byTheme = new Map<ThematicArea, number>();
-  for (const p of programmes) {
-    const label = THEMATIC_TO_DISPLAY[p.thematicArea];
-    byTheme.set(label, (byTheme.get(label) ?? 0) + 1);
+  for (const { org, counts } of projectCountsByOrg) {
+    if (counts.total === 0) continue;
+    for (const theme of org.thematicAreas) byTheme.set(theme, (byTheme.get(theme) ?? 0) + counts.total);
   }
   const programmesByTheme = THEMATIC_AREAS.map((t) => ({ label: t, value: byTheme.get(t) ?? 0 })).filter((d) => d.value > 0);
 
@@ -156,7 +158,15 @@ export function getOrgChartData(summary: RealOrgSummary) {
     anticipated: override.impactStatements.filter((i) => i.level === level && i.kind === "Anticipated").length,
   }));
 
-  const sdgBreakdown = override.sdgAlignments.map((s) => ({ label: `SDG ${s.sdgNumber}`, value: 1, color: CATEGORICAL_SEQUENCE[s.sdgNumber % CATEGORICAL_SEQUENCE.length] }));
+  // An org can add multiple Section 14 rows against the same SDG number (e.g. two different
+  // contributions/targets both tagged SDG 3) — one bar per raw row previously produced
+  // several identically-labeled "SDG 3" bars each stuck at value 1 instead of one bar at the
+  // real count, same bug class as the portfolio-wide tally above already guards against.
+  const orgSdgCounts = new Map<number, number>();
+  for (const s of override.sdgAlignments) orgSdgCounts.set(s.sdgNumber, (orgSdgCounts.get(s.sdgNumber) ?? 0) + 1);
+  const sdgBreakdown = [...orgSdgCounts.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([sdgNumber, value]) => ({ label: `SDG ${sdgNumber}`, value, color: CATEGORICAL_SEQUENCE[sdgNumber % CATEGORICAL_SEQUENCE.length] }));
 
   return { financialOverview, impactByLevel, sdgBreakdown };
 }

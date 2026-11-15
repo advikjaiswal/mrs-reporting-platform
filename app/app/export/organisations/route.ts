@@ -57,7 +57,7 @@ export async function GET(request: Request) {
         const answers = submission.answers as Record<string, Record<string, unknown>>;
         if (schema) {
           sections = sectionCompletionSummary(schema, answers, grantTier);
-          mca = mcaCompletion(schema, answers);
+          mca = mcaCompletion(schema, answers, grantTier);
         }
       }
       return {

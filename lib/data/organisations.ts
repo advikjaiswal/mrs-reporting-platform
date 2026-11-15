@@ -47,7 +47,12 @@ async function withSubmission(prismaOrg: PrismaOrg): Promise<RealOrgSummary> {
 
   if (!submission) return { org: base, submission: null, override: null };
 
-  base.submissionStatus = submission.status === "SUBMITTED" || submission.status === "LOCKED" ? "Submitted" : submission.status === "RETURNED" ? "Not Started" : "In Progress";
+  // A RETURNED report has real, previously-submitted data and needs the org's active
+  // attention to correct it — "Not Started" (its own previous mapping here) undercounted
+  // genuine engagement across every KPI/chart/export this feeds. Matches
+  // lib/data/impact-dashboard.ts's parallel computation: any existing, non-terminal
+  // submission (DRAFT or RETURNED alike) is "In Progress".
+  base.submissionStatus = submission.status === "SUBMITTED" || submission.status === "LOCKED" ? "Submitted" : "In Progress";
 
   const override = buildSubmissionOverride(base, submission.answers as Record<string, Record<string, unknown>>);
   const merged: Organisation = {

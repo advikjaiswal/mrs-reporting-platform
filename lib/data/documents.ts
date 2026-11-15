@@ -3,7 +3,13 @@ import { orgScopeWhere, canAccessOrg, type AppUser } from "@/lib/authz/scope";
 
 /** PRD §9.1/§9.2 — document metadata browsing, RBAC-scoped the same way organisations are. */
 export async function getScopedAttachments(user: AppUser, organisationId?: string) {
-  const orgWhere = organisationId ? { id: organisationId, ...orgScopeWhere(user) } : orgScopeWhere(user);
+  // /review finding (deep-dive pass) — `{ id: organisationId, ...orgScopeWhere(user) }` silently
+  // let the scope's own `id` key (set for a PARTNER_ORG caller) clobber the caller-provided
+  // `organisationId` via plain object-key collision, rather than requiring both. Not currently
+  // exploitable (every call site already re-checks canAccessOrg on the org itself before calling
+  // this), but it meant the `organisationId` filter was quietly a no-op for a scoped role instead
+  // of an enforced AND — fixed to genuinely intersect both constraints.
+  const orgWhere = organisationId ? { AND: [{ id: organisationId }, orgScopeWhere(user)] } : orgScopeWhere(user);
 
   return prisma.attachment.findMany({
     where: { organisation: orgWhere },

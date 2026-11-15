@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { BookOpen, Wand2 } from "lucide-react";
 import { previewToast } from "@/lib/preview-toast";
+import { formSections } from "@/data/form-sections";
 
 const THEMATIC_ASSIGNMENTS = [
   { user: "Nasrulla", theme: "Livelihoods" },
@@ -134,7 +135,7 @@ export default function SettingsPage() {
                     <BookOpen className="size-4 text-primary" />
                     <div>
                       <p className="text-sm font-medium text-foreground">Annual Report — FY 2025–26</p>
-                      <p className="text-xs text-muted-foreground">Version 1.0 · 10 sections · published</p>
+                      <p className="text-xs text-muted-foreground">Version 1.0 · {formSections.length} sections · published</p>
                     </div>
                   </div>
                   <Button variant="outline" size="sm" onClick={() => previewToast("Preview form schema")}>

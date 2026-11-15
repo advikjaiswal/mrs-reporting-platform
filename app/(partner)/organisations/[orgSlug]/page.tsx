@@ -134,7 +134,7 @@ export default function PartnerOverviewPage() {
           />
         </ChartPanel>
 
-        <ChartPanel title="Geographic Coverage" action={{ label: "View Map", href: `/organisations/${orgSlug}/mca-compliance` }}>
+        <ChartPanel title="Geographic Coverage">
           <IndiaMap
             mode="state"
             callouts={org.states.map((state) => ({

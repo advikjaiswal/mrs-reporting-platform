@@ -1,14 +1,25 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { useParams, notFound } from "next/navigation";
 import { ThumbsUp, ThumbsDown } from "lucide-react";
 import { ChartPanel } from "@/components/dashboard/chart-panel";
-import { getOrgBySlug } from "@/data/selectors";
+import { useLiveDataset } from "@/lib/use-live-dataset";
+import { liveGetOrgBySlug } from "@/lib/live-selectors";
 import { getToCProfile } from "@/data/narratives";
 
-export default async function OrgTheoryOfChangePage({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const { orgSlug } = await params;
-  const org = getOrgBySlug(orgSlug);
-  if (!org) notFound();
+export default function OrgTheoryOfChangePage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { dataset, ready } = useLiveDataset();
+  const org = liveGetOrgBySlug(dataset, orgSlug);
+  if (ready && !org) notFound();
+  if (!org) return null;
 
+  // getToCProfile is seed-only narrative data (data/narratives.ts) — there's no live/
+  // localStorage equivalent, since the mock Annual Report form doesn't capture these
+  // specific narrative fields into the submission override. A custom org (or any seed
+  // org without an authored profile) correctly falls through the `!toc?.applicable`
+  // check below to the same "doesn't have a documented Theory of Change" empty state a
+  // seed org with applicable:false already gets — not a 404.
   const toc = getToCProfile(org.id);
 
   if (!toc?.applicable) {
