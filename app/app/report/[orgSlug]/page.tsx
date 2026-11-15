@@ -36,8 +36,8 @@ export default async function RealReportPage({ params }: { params: Promise<{ org
   const orgSummary = await getScopedOrgBySlug(session.user, orgSlug);
   const fallbackGrantReceived = orgSummary?.org.grant.cumulativeReceived ?? 0;
 
-  const boundSave = saveDraftAction.bind(null, org.id, period.id, schemaVersion.id, existing?.id);
-  const boundSubmit = submitAction.bind(null, org.id, period.id, schemaVersion.id, existing?.id);
+  const boundSave = saveDraftAction.bind(null, org.id, period.id, schemaVersion.id);
+  const boundSubmit = submitAction.bind(null, org.id, period.id, schemaVersion.id);
   const boundUpload = uploadAttachmentAction.bind(null, org.id, period.id);
 
   return (

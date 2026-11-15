@@ -31,16 +31,25 @@ const RETENTION_DAYS = 30;
  * grow forever. None of this makes the store private — only provisioning a new
  * private-access store and migrating to it closes that gap for real.
  *
- * Wired into vercel.json's `crons` (daily, 03:00 UTC) — Vercel Cron only fires for a
- * deployed project, and only authenticates the request if CRON_SECRET is set as an env
- * var, so this checks for it explicitly rather than trusting the request is really Vercel.
+ * Wired into vercel.json's `crons` (daily, 03:00 UTC) — Vercel Cron sends `CRON_SECRET`
+ * automatically once it's set as an env var, and this checks it explicitly rather than
+ * trusting the request is really Vercel.
+ *
+ * /review finding (deep-dive pass) — this used to only check the secret `if (secret)` was
+ * actually set, i.e. it FAILED OPEN: a deploy/preview environment that simply never had
+ * `CRON_SECRET` configured served this route to anyone on the internet, no auth at all —
+ * and this route's whole job is dumping every organisation's/user's/submission's/audit
+ * log's data (minus password hashes/reset tokens) as JSON. Production has the var set
+ * today (per CLAUDE.md), so this wasn't live exposed as deployed — but the code itself had
+ * no floor, and a new preview/branch deployment missing the var would have silently been
+ * wide open with no error to notice. Now fails CLOSED: a missing secret is a 500, not an
+ * open door.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (secret) {
-    const auth = request.headers.get("authorization");
-    if (auth !== `Bearer ${secret}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!secret) return NextResponse.json({ error: "CRON_SECRET is not configured" }, { status: 500 });
+  const auth = request.headers.get("authorization");
+  if (auth !== `Bearer ${secret}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const [organisations, users, programmes, reportingPeriods, submissions, attachments, formSchemaVersions, auditLogs] = await Promise.all([
     prisma.organisation.findMany(),

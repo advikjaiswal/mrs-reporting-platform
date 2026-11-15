@@ -21,14 +21,31 @@ type Completion = Record<string, string>;
  * upload path every Partner Org uses, so it's live for every grantee, not just admins. Fixed
  * the same way: every exported action returns {error} instead of throwing; assertEditable
  * itself still throws (internal guard), caught by each caller below.
+ *
+ * /review finding (deep-dive pass) — this used to take a client-suppliable `submissionId` and
+ * fetch `existing` by that ID alone, with no check that the submission actually belonged to
+ * `orgId`. `protectCompletedSections` (lib/submission-locking.ts) then copies `existing`'s
+ * answers for every section it finds marked "Completed" into the data that gets written back
+ * — so a caller that could get a different org's submissionId past this point would have that
+ * OTHER org's confidential answers copied into its own submission (and then rendered straight
+ * back to them on the next page load): a cross-tenant IDOR, not just a lookup bug. The one
+ * real call site (app/app/report/[orgSlug]/page.tsx) always derives this ID itself server-side
+ * from the viewer's own already-authorized org+period, so it wasn't reachable through the
+ * shipped UI today — but the function itself had no ownership check, which is exactly the kind
+ * of landmine PRD §14.3 ("not merely the UI") exists to rule out. Fixed by never trusting an
+ * externally-supplied submission id at all: `existing` is now always looked up by the same
+ * `{orgId, periodId}` composite key the upsert itself writes to, so there is no longer any ID
+ * to pass in that could resolve to a different organisation's row.
  */
-async function assertEditable(orgId: string, submissionId?: string) {
+async function assertEditable(orgId: string, periodId: string) {
   const session = await requireSessionOrThrow();
   const org = await prisma.organisation.findUnique({ where: { id: orgId } });
   if (!org) throw new Error("Organisation not found.");
   if (!canEditOrg(session.user, org)) throw new Error("Forbidden: you cannot edit this organisation's report.");
 
-  const existing = submissionId ? await prisma.submission.findUnique({ where: { id: submissionId } }) : null;
+  const existing = await prisma.submission.findUnique({
+    where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
+  });
   if (existing && existing.status === "LOCKED") {
     throw new Error("This report has been fully locked by a Super Admin and cannot be edited.");
   }
@@ -51,12 +68,11 @@ export async function saveDraftAction(
   orgId: string,
   periodId: string,
   schemaVersionId: string,
-  existingSubmissionId: string | undefined,
   answers: Answers,
   sectionCompletion: Completion
 ): Promise<{ submissionId?: string; error?: string }> {
   try {
-    const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
+    const { session, org, existing } = await assertEditable(orgId, periodId);
     const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
     // A SUBMITTED report saving further progress on its still-open sections stays SUBMITTED —
     // only a brand-new or previously-RETURNED draft moves to DRAFT on save.
@@ -93,12 +109,11 @@ export async function submitAction(
   orgId: string,
   periodId: string,
   schemaVersionId: string,
-  existingSubmissionId: string | undefined,
   answers: Answers,
   sectionCompletion: Completion
 ): Promise<{ submissionId?: string; error?: string }> {
   try {
-    const { session, org, existing } = await assertEditable(orgId, existingSubmissionId);
+    const { session, org, existing } = await assertEditable(orgId, periodId);
     const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
     // The original submission timestamp is preserved when finishing up previously-open
     // sections on an already-SUBMITTED report — this is "submit the rest", not a fresh submission.
@@ -171,7 +186,7 @@ export async function returnSubmissionAction(submissionId: string, reason: strin
   }
 }
 
-/** PRD §9 — real document upload (Vercel Blob; Oracle DMS explicitly out of scope). Called from a field while the submission may not exist yet, so submissionId is looked up, not required. */
+/** PRD §9 — real document upload (Vercel Blob; Oracle DMS explicitly out of scope). Called from a field while the submission may not exist yet, so assertEditable's own lookup tolerates no row existing yet. */
 export async function uploadAttachmentAction(
   orgId: string,
   periodId: string,
@@ -180,11 +195,7 @@ export async function uploadAttachmentAction(
   file: File
 ): Promise<{ url?: string; error?: string }> {
   try {
-    const existing = await prisma.submission.findUnique({
-      where: { organisationId_reportingPeriodId: { organisationId: orgId, reportingPeriodId: periodId } },
-      select: { id: true },
-    });
-    const { session } = await assertEditable(orgId, existing?.id);
+    const { session, existing } = await assertEditable(orgId, periodId);
 
     // uploadDocument throws UploadValidationError (lib/blob.ts) for an oversized or
     // disallowed file type — the real message matters here more than most, since it's the
