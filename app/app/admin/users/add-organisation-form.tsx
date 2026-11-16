@@ -13,7 +13,7 @@ import { createOrganisationAction } from "../actions";
  *  <form action={createOrganisationAction}> never read that return value at all (only
  *  useActionState-bound actions do), so there was previously no way to show a validation
  *  error here short of the production-redacted error.tsx fallback. */
-export function AddOrganisationForm() {
+export function AddOrganisationForm({ orgs }: { orgs: { id: string; name: string }[] }) {
   const [state, formAction, pending] = useActionState(createOrganisationAction, undefined);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -49,9 +49,20 @@ export function AddOrganisationForm() {
           <Label htmlFor="contactPhone">Contact phone</Label>
           <Input id="contactPhone" name="contactPhone" disabled={pending} />
         </div>
-        <div className="sm:col-span-2 lg:col-span-3 flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="states">States (comma-separated)</Label>
           <Input id="states" name="states" placeholder="e.g. Maharashtra, Karnataka" disabled={pending} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="parentOrganisationId">Reports under (optional)</Label>
+          <select id="parentOrganisationId" name="parentOrganisationId" disabled={pending} className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs">
+            <option value="">— Direct grantee (reports to VIC) —</option>
+            {orgs.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="flex items-end">
           <Button type="submit" disabled={pending}>

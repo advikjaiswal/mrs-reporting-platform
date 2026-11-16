@@ -71,6 +71,18 @@ model Organisation {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
+  // Client follow-up (WhatsApp, 2026-11-16) — "VIC -> RMF -> 60 partners" vs "VIC -> Direct
+  // Grantees": a general, reusable org hierarchy, not an RMF-specific hack, so any future
+  // intermediary (not just RMF) can become a "master" over a set of child organisations
+  // without another schema change. Null means this org reports straight to VIC (a direct
+  // grantee) — the common case, and every org today. A master's own users (PARTNER_ORG role)
+  // get VIEW access to their children's data (lib/authz/scope.ts's orgScopeWhere/canAccessOrg)
+  // but never EDIT access — "all their partners' uploads are visible to them" is read
+  // visibility, not edit authority over a child's own report.
+  parentOrganisationId String?
+  parentOrganisation    Organisation?  @relation("OrgHierarchy", fields: [parentOrganisationId], references: [id])
+  childOrganisations    Organisation[] @relation("OrgHierarchy")
+
   users        User[]         @relation("OrgUsers")
   programmes   Programme[]
   submissions  Submission[]

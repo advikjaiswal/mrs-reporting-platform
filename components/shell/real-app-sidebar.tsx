@@ -23,12 +23,13 @@ import { logoutAction } from "@/app/app/actions";
 interface RealAppSidebarProps {
   role: Role;
   orgSlug?: string;
+  isMasterOrg?: boolean;
   userName: string;
 }
 
-export function RealAppSidebar({ role, orgSlug, userName }: RealAppSidebarProps) {
+export function RealAppSidebar({ role, orgSlug, isMasterOrg, userName }: RealAppSidebarProps) {
   const pathname = usePathname();
-  const { main, admin } = navForRole(role, orgSlug);
+  const { main, admin } = navForRole(role, orgSlug, isMasterOrg);
   const initials = userName
     .split(/\s+/)
     .filter(Boolean)

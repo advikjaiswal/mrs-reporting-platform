@@ -9,15 +9,17 @@ export default async function RealAppLayout({ children }: { children: ReactNode 
   const { role, organisationId, name } = session.user;
 
   let orgSlug: string | undefined;
+  let isMasterOrg = false;
   if (role === "PARTNER_ORG" && organisationId) {
     const { prisma } = await import("@/lib/db/client");
-    const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { slug: true } });
+    const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { slug: true, _count: { select: { childOrganisations: true } } } });
     orgSlug = org?.slug;
+    isMasterOrg = (org?._count.childOrganisations ?? 0) > 0;
   }
 
   return (
     <SidebarProvider>
-      <RealAppSidebar role={role} orgSlug={orgSlug} userName={name ?? session.user.email ?? "User"} />
+      <RealAppSidebar role={role} orgSlug={orgSlug} isMasterOrg={isMasterOrg} userName={name ?? session.user.email ?? "User"} />
       <SidebarInset>
         <div className="flex items-center gap-2 border-b border-border px-4 py-2 md:hidden">
           <SidebarTrigger />

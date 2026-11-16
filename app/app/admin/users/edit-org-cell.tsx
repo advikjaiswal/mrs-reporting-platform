@@ -8,13 +8,16 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { editOrganisationAction } from "../actions";
 
-type OrgFields = { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[] };
+type OrgFields = { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[]; parentOrganisationId: string | null };
 
 /** Client follow-up round 3 — "we should have the ability to edit organizational profiles,"
  *  which never existed before this. Same toggle-to-inline-form pattern as
  *  editable-email-cell.tsx, extended to the organisation's full field set. Deliberately
- *  doesn't touch verification status — that's Verify/Reject's job, not Edit's. */
-export function EditOrgCell({ orgId, org }: { orgId: string; org: OrgFields }) {
+ *  doesn't touch verification status — that's Verify/Reject's job, not Edit's.
+ *
+ *  Org hierarchy (2026-11-16) — `otherOrgs` excludes this org itself (an org can't be its
+ *  own parent, enforced again server-side in editOrganisationAction). */
+export function EditOrgCell({ orgId, org, otherOrgs }: { orgId: string; org: OrgFields; otherOrgs: { id: string; name: string }[] }) {
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +82,25 @@ export function EditOrgCell({ orgId, org }: { orgId: string; org: OrgFields }) {
           States (comma-separated)
         </Label>
         <Input id={`edit-states-${orgId}`} name="states" defaultValue={org.states.join(", ")} className="h-8" disabled={pending} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`edit-parent-${orgId}`} className="text-[11px]">
+          Reports under
+        </Label>
+        <select
+          id={`edit-parent-${orgId}`}
+          name="parentOrganisationId"
+          defaultValue={org.parentOrganisationId ?? ""}
+          disabled={pending}
+          className="h-8 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs"
+        >
+          <option value="">— Direct grantee (reports to VIC) —</option>
+          {otherOrgs.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="mt-1 flex items-center gap-2">
         <Button size="sm" type="submit" disabled={pending}>

@@ -15,9 +15,16 @@ export default async function AppIndexPage() {
   // row shape, and the consequence (a grantee seeing every other organisation's data) is a real
   // RBAC bypass, not just a UX quirk — worth closing even though nothing in this codebase can
   // reach it today.
+  // Org hierarchy (2026-11-16) — a master org (one with its own children, e.g. RMF over its
+  // 60 partners) lands on the portfolio-wide view, scoped by orgScopeWhere to itself + its
+  // children, same as VIC staff land there scoped to everything. A direct grantee with no
+  // children keeps landing on its own single-org page, unchanged.
   if (role === "PARTNER_ORG") {
-    const org = organisationId ? await prisma.organisation.findUnique({ where: { id: organisationId }, select: { slug: true } }) : null;
-    redirect(org ? `/app/organisations/${org.slug}` : "/login");
+    const org = organisationId
+      ? await prisma.organisation.findUnique({ where: { id: organisationId }, select: { slug: true, _count: { select: { childOrganisations: true } } } })
+      : null;
+    if (!org) redirect("/login");
+    redirect(org._count.childOrganisations > 0 ? "/app/portfolio" : `/app/organisations/${org.slug}`);
   }
 
   redirect("/app/portfolio");

@@ -35,7 +35,20 @@ export default async function UsersAdminPage() {
     prisma.user.findMany({ where: userWhere, orderBy: [{ role: "asc" }, { name: "asc" }], include: { organisation: { select: { name: true, slug: true } } } }),
     prisma.organisation.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, orgType: true, contactEmail: true, contactPhone: true, states: true, verificationStatus: true, rejectionReason: true, slug: true },
+      select: {
+        id: true,
+        name: true,
+        orgType: true,
+        contactEmail: true,
+        contactPhone: true,
+        states: true,
+        verificationStatus: true,
+        rejectionReason: true,
+        slug: true,
+        parentOrganisationId: true,
+        parentOrganisation: { select: { name: true } },
+        _count: { select: { childOrganisations: true } },
+      },
     }),
   ]);
 
@@ -46,7 +59,7 @@ export default async function UsersAdminPage() {
         {isSuperAdmin && <ReportEmailCard configured={Boolean(process.env.RESEND_API_KEY)} recipients={reportEmailRecipients()} />}
 
         <ChartPanel title="Add an organisation" description="New organisations appear in the dropdown below right away — no database script needed.">
-          <AddOrganisationForm />
+          <AddOrganisationForm orgs={orgs.map((o) => ({ id: o.id, name: o.name }))} />
         </ChartPanel>
 
         <ChartPanel title="Add a user">
@@ -101,6 +114,7 @@ export default async function UsersAdminPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Organisation</TableHead>
+                <TableHead>Reports to</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead />
               </TableRow>
@@ -109,7 +123,22 @@ export default async function UsersAdminPage() {
               {orgs.map((o) => (
                 <TableRow key={o.id}>
                   <TableCell>
-                    <EditOrgCell orgId={o.id} org={{ name: o.name, orgType: o.orgType, contactEmail: o.contactEmail, contactPhone: o.contactPhone, states: o.states }} />
+                    <EditOrgCell
+                      orgId={o.id}
+                      org={{ name: o.name, orgType: o.orgType, contactEmail: o.contactEmail, contactPhone: o.contactPhone, states: o.states, parentOrganisationId: o.parentOrganisationId }}
+                      otherOrgs={orgs.filter((other) => other.id !== o.id).map((other) => ({ id: other.id, name: other.name }))}
+                    />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {o.parentOrganisation ? (
+                      o.parentOrganisation.name
+                    ) : o._count.childOrganisations > 0 ? (
+                      <Badge variant="outline" className="text-[#0ca30c]">
+                        VIC (master — {o._count.childOrganisations} partner{o._count.childOrganisations === 1 ? "" : "s"})
+                      </Badge>
+                    ) : (
+                      "VIC (direct grantee)"
+                    )}
                   </TableCell>
                   <TableCell>
                     {o.verificationStatus === "VERIFIED" && <Badge variant="outline" className="text-[#0ca30c]">Verified</Badge>}

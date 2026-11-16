@@ -13,7 +13,29 @@ export interface NavItem {
  * Review item #7 — user/account administration is Admin (VIC_ADMIN) and Super Admin only;
  * Partner Org accounts never get any user-management nav entry, regardless of role.
  */
-export function navForRole(role: Role, orgSlug?: string): { main: NavItem[]; admin: NavItem[] } {
+export function navForRole(role: Role, orgSlug?: string, isMasterOrg?: boolean): { main: NavItem[]; admin: NavItem[] } {
+  if (role === "PARTNER_ORG" && orgSlug && isMasterOrg) {
+    // Org hierarchy (2026-11-16) — a master org (e.g. RMF over its 60 partners) gets the
+    // portfolio-wide views too, same shape as VIC staff's nav below; orgScopeWhere already
+    // scopes every one of those pages to this account's own org + its direct children, so
+    // reusing them here needs no separate "mini portfolio" pages. "Annual Report" is added
+    // back in because, unlike VIC staff, a master org still files its own report.
+    return {
+      main: [
+        { label: "Overview", href: `/app/organisations/${orgSlug}`, icon: LayoutDashboard },
+        { label: "Portfolio Overview", href: "/app/portfolio", icon: Building2 },
+        { label: "Impact Dashboard", href: "/app/dashboard", icon: BarChart3 },
+        { label: "My Partners", href: "/app/organisations", icon: ClipboardList },
+        { label: "Annual Report", href: `/app/report/${orgSlug}`, icon: FileEdit },
+        { label: "Documents", href: "/app/documents", icon: FileStack },
+        { label: "Compliance", href: "/app/compliance", icon: FileCheck2 },
+        { label: "Notifications", href: "/app/notifications", icon: Bell },
+        { label: "Settings", href: "/app/settings", icon: Settings },
+      ],
+      admin: [],
+    };
+  }
+
   if (role === "PARTNER_ORG" && orgSlug) {
     return {
       main: [

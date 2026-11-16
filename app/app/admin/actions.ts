@@ -135,7 +135,7 @@ export async function rejectOrgAction(orgId: string, reason: string): Promise<{ 
   }
 }
 
-function readOrgFields(formData: FormData): { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[] } {
+function readOrgFields(formData: FormData): { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[]; parentOrganisationId: string | null } {
   return {
     name: String(formData.get("name") ?? "").trim(),
     orgType: String(formData.get("orgType") ?? "").trim(),
@@ -147,6 +147,9 @@ function readOrgFields(formData: FormData): { name: string; orgType: string; con
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),
+    // Org hierarchy (2026-11-16 client follow-up) — "VIC -> RMF -> 60 partners" vs "VIC ->
+    // Direct Grantees." Empty/"—" means a direct grantee, same as every org before this.
+    parentOrganisationId: String(formData.get("parentOrganisationId") ?? "").trim() || null,
   };
 }
 
@@ -157,12 +160,12 @@ function readOrgFields(formData: FormData): { name: string; orgType: string; con
 export async function createOrganisationAction(_prevState: { error?: string } | undefined, formData: FormData): Promise<{ error?: string }> {
   try {
     const session = await requireUserManager();
-    const { name, orgType, contactEmail, contactPhone, states } = readOrgFields(formData);
+    const { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } = readOrgFields(formData);
     if (!name || !orgType) return { error: "Organisation name and type are required." };
 
     const slug = await uniqueOrgSlug(name);
-    const org = await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states } });
-    await logAudit({ actorId: session.user.id, organisationId: org.id, action: "ORG_CREATE", entityType: "Organisation", entityId: org.id, after: { name, slug } });
+    const org = await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states, parentOrganisationId } });
+    await logAudit({ actorId: session.user.id, organisationId: org.id, action: "ORG_CREATE", entityType: "Organisation", entityId: org.id, after: { name, slug, parentOrganisationId } });
     revalidatePath("/app/admin/users");
     return {};
   } catch (e) {
@@ -178,14 +181,15 @@ export async function createOrganisationAction(_prevState: { error?: string } | 
 export async function editOrganisationAction(orgId: string, _prevState: { error?: string } | undefined, formData: FormData): Promise<{ error?: string }> {
   try {
     const session = await requireUserManager();
-    const { name, orgType, contactEmail, contactPhone, states } = readOrgFields(formData);
+    const { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } = readOrgFields(formData);
     if (!name || !orgType) return { error: "Organisation name and type are required." };
+    if (parentOrganisationId === orgId) return { error: "An organisation can't be its own parent." };
 
-    const before = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true, orgType: true, contactEmail: true, contactPhone: true, states: true } });
+    const before = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true, orgType: true, contactEmail: true, contactPhone: true, states: true, parentOrganisationId: true } });
     if (!before) return { error: "Organisation not found." };
 
-    await prisma.organisation.update({ where: { id: orgId }, data: { name, orgType, contactEmail, contactPhone, states } });
-    await logAudit({ actorId: session.user.id, organisationId: orgId, action: "ORG_EDIT", entityType: "Organisation", entityId: orgId, before, after: { name, orgType, contactEmail, contactPhone, states } });
+    await prisma.organisation.update({ where: { id: orgId }, data: { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } });
+    await logAudit({ actorId: session.user.id, organisationId: orgId, action: "ORG_EDIT", entityType: "Organisation", entityId: orgId, before, after: { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } });
     revalidatePath("/app/admin/users");
     return {};
   } catch (e) {

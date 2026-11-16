@@ -29,6 +29,19 @@ export function assertRole(user: AppUser, allowed: Role[]) {
  * than a migration to drop it; nothing reads it for access control anymore.
  */
 
+/**
+ * Org hierarchy (WhatsApp client follow-up, 2026-11-16) — "VIC -> RMF -> 60 partners" vs
+ * "VIC -> Direct Grantees": a master org's own account can VIEW its direct children's data
+ * alongside its own, but editing stays strictly confined to the org the account actually
+ * belongs to — a master never gets write access to a partner's own report just by being
+ * upstream of it. One level deep (child, not grandchild), matching the hierarchy as described;
+ * nothing today needs more than two levels under VIC.
+ */
+function isOwnOrDirectChildOrg(user: AppUser, org: { id: string; parentOrganisationId?: string | null }): boolean {
+  if (user.organisationId === org.id) return true;
+  return Boolean(user.organisationId) && org.parentOrganisationId === user.organisationId;
+}
+
 /** Prisma `where` fragment that scopes an Organisation query to what this user may see. */
 export function orgScopeWhere(user: AppUser): Prisma.OrganisationWhereInput {
   switch (user.role) {
@@ -38,12 +51,13 @@ export function orgScopeWhere(user: AppUser): Prisma.OrganisationWhereInput {
     case "RMF":
       return {};
     case "PARTNER_ORG":
-      return { id: user.organisationId ?? "__none__" };
+      if (!user.organisationId) return { id: "__none__" };
+      return { OR: [{ id: user.organisationId }, { parentOrganisationId: user.organisationId }] };
   }
 }
 
 /** Can this user view a specific organisation's data (dashboards, submissions, documents)? */
-export function canAccessOrg(user: AppUser, org: { id: string; thematicAreas: ThematicArea[] }): boolean {
+export function canAccessOrg(user: AppUser, org: { id: string; thematicAreas: ThematicArea[]; parentOrganisationId?: string | null }): boolean {
   switch (user.role) {
     case "SUPER_ADMIN":
     case "VIC_ADMIN":
@@ -51,13 +65,15 @@ export function canAccessOrg(user: AppUser, org: { id: string; thematicAreas: Th
     case "RMF":
       return true;
     case "PARTNER_ORG":
-      return user.organisationId === org.id;
+      return isOwnOrDirectChildOrg(user, org);
   }
 }
 
-/** Can this user edit (submit/answer/upload for) a specific organisation's data? */
+/** Can this user edit (submit/answer/upload for) a specific organisation's data? Deliberately
+ *  narrower than canAccessOrg for PARTNER_ORG — a master org's children are visible, never editable. */
 export function canEditOrg(user: AppUser, org: { id: string; thematicAreas: ThematicArea[] }): boolean {
   if (!EDIT_ROLES.includes(user.role)) return false; // ZBL/RMF are view-only everywhere, per PRD §4.3/§4.4
+  if (user.role === "PARTNER_ORG") return user.organisationId === org.id;
   return canAccessOrg(user, org);
 }
 

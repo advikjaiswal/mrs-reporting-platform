@@ -8,8 +8,10 @@ function user(role: Role, organisationId: string | null = null) {
   return { id: "u1", role, organisationId } as Parameters<typeof canAccessOrg>[0];
 }
 
-const orgA = { id: "org-a", thematicAreas: [] as never[] };
-const orgB = { id: "org-b", thematicAreas: [] as never[] };
+const orgA = { id: "org-a", thematicAreas: [] as never[], parentOrganisationId: null };
+const orgB = { id: "org-b", thematicAreas: [] as never[], parentOrganisationId: null };
+// orgC is a direct child of orgA — the "RMF -> one of its 60 partners" shape.
+const orgC = { id: "org-c", thematicAreas: [] as never[], parentOrganisationId: "org-a" };
 
 /**
  * lib/authz/scope.ts is the single enforced chokepoint every data-access function in the
@@ -19,12 +21,17 @@ const orgB = { id: "org-b", thematicAreas: [] as never[] };
  * to catch exactly that class of regression, not to exercise every branch for its own sake.
  */
 
-test("orgScopeWhere — view-all roles get an unrestricted query, PARTNER_ORG is scoped to its own org only", () => {
+test("orgScopeWhere — view-all roles get an unrestricted query, PARTNER_ORG is scoped to its own org plus its direct children", () => {
   assert.deepEqual(orgScopeWhere(user("SUPER_ADMIN")), {});
   assert.deepEqual(orgScopeWhere(user("VIC_ADMIN")), {});
   assert.deepEqual(orgScopeWhere(user("ZBL")), {});
   assert.deepEqual(orgScopeWhere(user("RMF")), {});
-  assert.deepEqual(orgScopeWhere(user("PARTNER_ORG", "org-a")), { id: "org-a" });
+  // Org hierarchy (2026-11-16 client follow-up) — a master org's own PARTNER_ORG account
+  // (e.g. RMF over its 60 partners) is scoped to itself OR anything parented to it, not
+  // just its own id. A direct grantee with no children still only ever matches its own id,
+  // since nothing can have parentOrganisationId: "org-a" unless something was actually
+  // assigned under it.
+  assert.deepEqual(orgScopeWhere(user("PARTNER_ORG", "org-a")), { OR: [{ id: "org-a" }, { parentOrganisationId: "org-a" }] });
 });
 
 test("orgScopeWhere — a PARTNER_ORG user with no organisationId is scoped to a query that matches nothing, not everything", () => {
@@ -50,6 +57,15 @@ test("canAccessOrg — PARTNER_ORG can only access its own organisation, never a
   assert.equal(canAccessOrg(partnerOfA, orgB), false, "cross-org access must be denied — this is the actual data-leak scenario the whole chokepoint exists to prevent");
 });
 
+test("canAccessOrg — a master org's account can view its own direct child, but a child's account can't see its sibling or its parent's OTHER children", () => {
+  const masterOfA = user("PARTNER_ORG", "org-a");
+  assert.equal(canAccessOrg(masterOfA, orgC), true, "RMF-like master should see its own partner org's data");
+
+  const partnerC = user("PARTNER_ORG", "org-c");
+  assert.equal(canAccessOrg(partnerC, orgA), false, "a child must never see its own master's (or anyone else's) data just by being someone's partner");
+  assert.equal(canAccessOrg(partnerC, orgB), false, "a child of org-a has no relationship to org-b at all");
+});
+
 test("canAccessOrg — a PARTNER_ORG account with no organisationId can't access anything (fail closed)", () => {
   assert.equal(canAccessOrg(user("PARTNER_ORG", null), orgA), false);
 });
@@ -71,6 +87,15 @@ test("canEditOrg — a PARTNER_ORG user can't edit another organisation even tho
   // The dangerous bug this guards against: a role-only check (ignoring canAccessOrg) would
   // let any PARTNER_ORG account edit ANY organisation's report, not just their own.
   assert.equal(canEditOrg(user("PARTNER_ORG", "org-a"), orgB), false);
+});
+
+test("canEditOrg — a master org can VIEW its child's data but never EDIT it, even though canAccessOrg allows the view", () => {
+  // This is the one place canEditOrg deliberately does NOT just delegate to the (now
+  // hierarchy-aware) canAccessOrg — "all their partners' uploads are visible to them" is
+  // read access, not write authority over a partner's own report.
+  const masterOfA = user("PARTNER_ORG", "org-a");
+  assert.equal(canAccessOrg(masterOfA, orgC), true, "sanity check: the master can view its child");
+  assert.equal(canEditOrg(masterOfA, orgC), false, "but must never be able to edit/submit on the child's behalf");
 });
 
 test("canManageUsers — only SUPER_ADMIN and VIC_ADMIN, never a grantee or view-only reviewer", () => {
