@@ -80,7 +80,17 @@ export function FileUploadField({
     }
   }
 
-  const hasRealUpload = Boolean(onUpload && value);
+  // Live-caught (RMF hierarchy verification pass, 2026-11-16) — this used to require
+  // `onUpload` to be truthy, so a genuinely-stored attachment (value matching
+  // ATTACHMENT_ID_RE) never showed its "View uploaded file" link, and instead showed the
+  // demo-only "Preview build" message, whenever `onUpload` is omitted for a reason OTHER
+  // than "this is the public demo form" — specifically, FormQuestionPanel passes no
+  // onFileUpload at all when a section is locked/view-only (a Super Admin reviewing a
+  // locked section, or now a master org viewing a partner's report). A real file someone
+  // actually uploaded was effectively hidden from anyone looking at it read-only. Whether
+  // this is a real stored attachment depends only on the value's own shape, not on whether
+  // upload is currently allowed.
+  const hasRealUpload = Boolean(value && ATTACHMENT_ID_RE.test(value));
 
   return (
     <div className="max-w-sm space-y-2">
@@ -138,13 +148,13 @@ export function FileUploadField({
       </div>
       <input ref={inputRef} id={id} type="file" className="hidden" onChange={(e) => handleFileSelected(e.target.files?.[0])} />
       {error && <p className="text-[11px] text-destructive">{error}</p>}
-      {!onUpload && (
+      {!onUpload && !hasRealUpload && (
         <div className="flex items-center gap-1.5">
           <Link2 className="size-3.5 shrink-0 text-muted-foreground" />
           <Input type="url" placeholder="Or paste a hyperlink" className="h-8 text-xs" value={value ?? ""} onChange={(e) => onChange?.(e.target.value)} />
         </div>
       )}
-      {!onUpload && <p className="text-[11px] text-muted-foreground">Preview build: files are not uploaded or stored anywhere.</p>}
+      {!onUpload && !hasRealUpload && <p className="text-[11px] text-muted-foreground">Preview build: files are not uploaded or stored anywhere.</p>}
       {hasRealUpload && (
         <a href={value} target="_blank" rel="noreferrer" className="block truncate text-[11px] text-primary hover:underline">
           View uploaded file
