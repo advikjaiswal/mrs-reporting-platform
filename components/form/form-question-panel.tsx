@@ -39,7 +39,10 @@ function useFinancialAutoCalc(section: FormSection, answers: Answers, onFieldCha
   }, [totalReceipts, totalExpenditure, closingBalance]);
 }
 
-const AUTO_CALC_FIELD_IDS = new Set(["totalReceipts", "totalExpenditure", "closingBalance"]);
+/** Exported so real-annual-report-form.tsx's completion-status fallback can exclude these too —
+ *  useFinancialAutoCalc sets them to "0" the moment Section 2 renders, even with nothing filled
+ *  in, so counting them as "touched" is never a signal of real user input. */
+export const AUTO_CALC_FIELD_IDS = new Set(["totalReceipts", "totalExpenditure", "closingBalance"]);
 
 export function FormQuestionPanel({
   section,

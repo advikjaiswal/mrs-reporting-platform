@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Save, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormSectionNav } from "./form-section-nav";
-import { FormQuestionPanel } from "./form-question-panel";
+import { FormQuestionPanel, AUTO_CALC_FIELD_IDS } from "./form-question-panel";
 import { FormGuidancePanel } from "./form-guidance-panel";
 import { GuidelinesPanel } from "./guidelines-panel";
 import { submissionStorageKey, parseStoredSubmission, type AllAnswers, type StoredSubmission } from "@/lib/submission-storage";
@@ -22,15 +22,20 @@ function isFilled(value: unknown): boolean {
   return true;
 }
 
+/** Same fix as real-annual-report-form.tsx's computeStatus — no field in data/form-sections.ts
+ *  ever sets `required: true`, so this fell into the fallback below on every section; and
+ *  `remarks`/the auto-calc fields can hold a value with zero substantive input. */
+const NON_SUBSTANTIVE_FIELD_IDS = new Set(["remarks", ...AUTO_CALC_FIELD_IDS]);
+
 function computeStatus(section: FormSection, answers: SectionAnswers): SectionStatus {
   const visibleRequired = section.fields.filter((f) => {
-    if (!f.required) return false;
+    if (!f.required && !f.mcaMandatory) return false;
     if (f.conditionalOn && answers[f.conditionalOn.fieldId] !== f.conditionalOn.equals) return false;
     return true;
   });
 
   if (visibleRequired.length === 0) {
-    const anyTouched = section.fields.some((f) => isFilled(answers[f.id]));
+    const anyTouched = section.fields.some((f) => !NON_SUBSTANTIVE_FIELD_IDS.has(f.id) && isFilled(answers[f.id]));
     return anyTouched ? "Completed" : "Pending";
   }
 

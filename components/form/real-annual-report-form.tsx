@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { FormSectionNav } from "./form-section-nav";
-import { FormQuestionPanel } from "./form-question-panel";
+import { FormQuestionPanel, AUTO_CALC_FIELD_IDS } from "./form-question-panel";
 import { FormGuidancePanel } from "./form-guidance-panel";
 import { GuidelinesPanel } from "./guidelines-panel";
 import { tierForGrant, TIER_LABEL } from "@/lib/data/tier";
@@ -26,20 +26,37 @@ function isFilled(value: unknown): boolean {
   return true;
 }
 
-/** A required field that's hidden from this grantee — by conditionalOn or by tierGate — must never
+/** Codex QA pass finding (live-verified) — this checked `field.required`, but no field in the
+ *  real schema (data/form-sections.ts, prisma/seed.ts) ever sets `required: true`; every
+ *  section's actual mandatory fields are flagged `mcaMandatory` instead (the same flag
+ *  lib/data/forms.ts's mcaCompletion/sectionCompletionSummary already key off). Checking only
+ *  `required` meant visibleRequired was ALWAYS empty, for every section, for every grantee —
+ *  which fell straight into the "no required fields" fallback below on every single section.
+ *
+ *  A required field that's hidden from this grantee — by conditionalOn or by tierGate — must never
  *  count toward "incomplete", or a Tier A grantee could be permanently blocked by a field only
  *  Tier B/C grantees ever see. */
 function isRequiredAndVisible(field: FormSection["fields"][number], answers: SectionAnswers, tier: "A" | "B" | "C"): boolean {
-  if (!field.required) return false;
+  if (!field.required && !field.mcaMandatory) return false;
   if (field.conditionalOn && answers[field.conditionalOn.fieldId] !== field.conditionalOn.equals) return false;
   if (field.tierGate && !field.tierGate.includes(tier)) return false;
   return true;
 }
 
+/** Fields that can hold a value with zero substantive user input: `remarks` is a generic
+ *  "explain any issues" box present on every section (data/form-sections.ts's REMARK_HELP),
+ *  and the three auto-calc fields (form-question-panel.tsx's useFinancialAutoCalc) get written
+ *  to "0" the instant Section 2 renders, before the grantee touches anything. Counting either
+ *  as "this section has real content" is how a section with no mcaMandatory-and-visible field
+ *  (e.g. Section 1 for a Tier A grantee, whose only mcaMandatory field is Tier B/C-gated) could
+ *  be marked Completed — and then LOCKED on submit (protectCompletedSections) — from a single
+ *  keystroke in the Remark box, or from Section 2 merely being opened. */
+const NON_SUBSTANTIVE_FIELD_IDS = new Set(["remarks", ...AUTO_CALC_FIELD_IDS]);
+
 function computeStatus(section: FormSection, answers: SectionAnswers, tier: "A" | "B" | "C"): SectionStatus {
   const visibleRequired = section.fields.filter((f) => isRequiredAndVisible(f, answers, tier));
   if (visibleRequired.length === 0) {
-    const anyTouched = section.fields.some((f) => isFilled(answers[f.id]));
+    const anyTouched = section.fields.some((f) => !NON_SUBSTANTIVE_FIELD_IDS.has(f.id) && isFilled(answers[f.id]));
     return anyTouched ? "Completed" : "Pending";
   }
   const filledCount = visibleRequired.filter((f) => isFilled(answers[f.id])).length;
