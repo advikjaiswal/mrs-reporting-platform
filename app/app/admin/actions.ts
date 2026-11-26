@@ -39,6 +39,25 @@ async function requireSuperAdmin() {
   return session;
 }
 
+/** Client follow-up (2026-11-17) — funding-agency orgs/accounts (RMF, ZBL, future grant
+ *  agencies) must be "visible and accessible exclusively to the Super Admin," same as a
+ *  VIC_ADMIN's own account already is. The admin page hides them from a VIC_ADMIN's view, but
+ *  that's UI only — this is the actual enforcement, checked on every action that touches a
+ *  user or org a VIC_ADMIN didn't create themselves, so a direct action call (devtools, a
+ *  forged request) can't reach a funding agency's account/org either. Super Admin is
+ *  unaffected (this is a no-op for them). */
+function assertVicAdminMayManageUser(sessionRole: Role, target: { role: Role; organisation: { isFundingAgency: boolean } | null }) {
+  if (sessionRole !== "VIC_ADMIN") return;
+  if (target.role !== "PARTNER_ORG") throw new Error("Forbidden: Admins can only manage Partner Organisation accounts.");
+  if (target.organisation?.isFundingAgency) throw new Error("Forbidden: this account is managed by Super Admin only.");
+}
+
+function assertVicAdminMayManageOrg(sessionRole: Role, org: { isFundingAgency: boolean }) {
+  if (sessionRole === "VIC_ADMIN" && org.isFundingAgency) {
+    throw new Error("Forbidden: this organisation is managed by Super Admin only.");
+  }
+}
+
 export async function createUserAction(_prevState: { error?: string } | undefined, formData: FormData): Promise<{ error?: string }> {
   try {
     const session = await requireUserManager();
@@ -54,6 +73,10 @@ export async function createUserAction(_prevState: { error?: string } | undefine
     // A VIC Admin (not Super Admin) may only ever create grantee accounts — never another
     // Admin, Super Admin, or reviewer-tier account.
     if (session.user.role === "VIC_ADMIN" && role !== "PARTNER_ORG") return { error: "Forbidden: Admins can only create Partner Organisation accounts." };
+    if (session.user.role === "VIC_ADMIN" && organisationId) {
+      const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { isFundingAgency: true } });
+      if (org?.isFundingAgency) return { error: "Forbidden: accounts for this organisation are managed by Super Admin only." };
+    }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await prisma.user.create({
@@ -82,10 +105,11 @@ export async function toggleUserActiveAction(userId: string, active: boolean): P
   try {
     const session = await requireUserManager();
     // A VIC Admin may only deactivate/reactivate grantee accounts, never another Admin,
-    // Super Admin, or reviewer-tier account.
+    // Super Admin, a reviewer-tier account, or a funding-agency account (RMF/ZBL).
     if (session.user.role === "VIC_ADMIN") {
-      const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-      if (target?.role !== "PARTNER_ORG") return { error: "Forbidden: Admins can only manage Partner Organisation accounts." };
+      const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, organisation: { select: { isFundingAgency: true } } } });
+      if (!target) return { error: "Account not found." };
+      assertVicAdminMayManageUser(session.user.role, target);
     }
     await prisma.user.update({ where: { id: userId }, data: { active } });
     await logAudit({ actorId: session.user.id, action: "USER_DEACTIVATE", entityType: "User", entityId: userId, after: { active } });
@@ -99,6 +123,9 @@ export async function toggleUserActiveAction(userId: string, active: boolean): P
 export async function verifyOrgAction(orgId: string): Promise<{ error?: string }> {
   try {
     const session = await requireUserManager();
+    const org = await prisma.organisation.findUnique({ where: { id: orgId }, select: { isFundingAgency: true } });
+    if (!org) return { error: "Organisation not found." };
+    assertVicAdminMayManageOrg(session.user.role, org);
     // Works from PENDING or REJECTED — an admin can change their mind later without a
     // separate "un-reject" action; clearing rejectionReason so a later rejection (if it ever
     // happens again) doesn't show a stale reason from last time.
@@ -122,6 +149,9 @@ export async function rejectOrgAction(orgId: string, reason: string): Promise<{ 
     const session = await requireUserManager();
     const trimmedReason = reason.trim();
     if (!trimmedReason) return { error: "A reason is required so the organisation knows what to fix." };
+    const org = await prisma.organisation.findUnique({ where: { id: orgId }, select: { isFundingAgency: true } });
+    if (!org) return { error: "Organisation not found." };
+    assertVicAdminMayManageOrg(session.user.role, org);
 
     await prisma.organisation.update({
       where: { id: orgId },
@@ -135,7 +165,7 @@ export async function rejectOrgAction(orgId: string, reason: string): Promise<{ 
   }
 }
 
-function readOrgFields(formData: FormData): { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[]; parentOrganisationId: string | null } {
+function readOrgFields(formData: FormData): { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[]; parentOrganisationId: string | null; isFundingAgency: boolean } {
   return {
     name: String(formData.get("name") ?? "").trim(),
     orgType: String(formData.get("orgType") ?? "").trim(),
@@ -150,6 +180,11 @@ function readOrgFields(formData: FormData): { name: string; orgType: string; con
     // Org hierarchy (2026-11-16 client follow-up) — "VIC -> RMF -> 60 partners" vs "VIC ->
     // Direct Grantees." Empty/"—" means a direct grantee, same as every org before this.
     parentOrganisationId: String(formData.get("parentOrganisationId") ?? "").trim() || null,
+    // Client follow-up (2026-11-17) — funding agency (RMF, ZBL, future grant agencies), hidden
+    // from VIC_ADMIN entirely. The caller re-checks isSuperAdmin before honoring this (below) —
+    // this raw read is never trusted on its own, since the field doesn't even render for a
+    // VIC_ADMIN but a forged request could still send it.
+    isFundingAgency: formData.get("isFundingAgency") === "on",
   };
 }
 
@@ -160,12 +195,16 @@ function readOrgFields(formData: FormData): { name: string; orgType: string; con
 export async function createOrganisationAction(_prevState: { error?: string } | undefined, formData: FormData): Promise<{ error?: string }> {
   try {
     const session = await requireUserManager();
-    const { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } = readOrgFields(formData);
+    const { name, orgType, contactEmail, contactPhone, states, parentOrganisationId, isFundingAgency } = readOrgFields(formData);
     if (!name || !orgType) return { error: "Organisation name and type are required." };
+    // Only Super Admin can mark an org as a funding agency (RMF, ZBL, etc.) — silently ignored
+    // rather than erroring for a VIC_ADMIN, since the checkbox doesn't render for them at all;
+    // this only matters against a forged request.
+    const fundingAgency = session.user.role === "SUPER_ADMIN" && isFundingAgency;
 
     const slug = await uniqueOrgSlug(name);
-    const org = await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states, parentOrganisationId } });
-    await logAudit({ actorId: session.user.id, organisationId: org.id, action: "ORG_CREATE", entityType: "Organisation", entityId: org.id, after: { name, slug, parentOrganisationId } });
+    const org = await prisma.organisation.create({ data: { name, slug, orgType, contactEmail, contactPhone, states, parentOrganisationId, isFundingAgency: fundingAgency } });
+    await logAudit({ actorId: session.user.id, organisationId: org.id, action: "ORG_CREATE", entityType: "Organisation", entityId: org.id, after: { name, slug, parentOrganisationId, isFundingAgency: fundingAgency } });
     revalidatePath("/app/admin/users");
     return {};
   } catch (e) {
@@ -181,15 +220,18 @@ export async function createOrganisationAction(_prevState: { error?: string } | 
 export async function editOrganisationAction(orgId: string, _prevState: { error?: string } | undefined, formData: FormData): Promise<{ error?: string }> {
   try {
     const session = await requireUserManager();
-    const { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } = readOrgFields(formData);
+    const { name, orgType, contactEmail, contactPhone, states, parentOrganisationId, isFundingAgency } = readOrgFields(formData);
     if (!name || !orgType) return { error: "Organisation name and type are required." };
     if (parentOrganisationId === orgId) return { error: "An organisation can't be its own parent." };
 
-    const before = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true, orgType: true, contactEmail: true, contactPhone: true, states: true, parentOrganisationId: true } });
+    const before = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true, orgType: true, contactEmail: true, contactPhone: true, states: true, parentOrganisationId: true, isFundingAgency: true } });
     if (!before) return { error: "Organisation not found." };
+    assertVicAdminMayManageOrg(session.user.role, before);
+    // Same rule as create — a VIC_ADMIN can't flip an org's funding-agency flag either way.
+    const fundingAgency = session.user.role === "SUPER_ADMIN" ? isFundingAgency : before.isFundingAgency;
 
-    await prisma.organisation.update({ where: { id: orgId }, data: { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } });
-    await logAudit({ actorId: session.user.id, organisationId: orgId, action: "ORG_EDIT", entityType: "Organisation", entityId: orgId, before, after: { name, orgType, contactEmail, contactPhone, states, parentOrganisationId } });
+    await prisma.organisation.update({ where: { id: orgId }, data: { name, orgType, contactEmail, contactPhone, states, parentOrganisationId, isFundingAgency: fundingAgency } });
+    await logAudit({ actorId: session.user.id, organisationId: orgId, action: "ORG_EDIT", entityType: "Organisation", entityId: orgId, before, after: { name, orgType, contactEmail, contactPhone, states, parentOrganisationId, isFundingAgency: fundingAgency } });
     revalidatePath("/app/admin/users");
     return {};
   } catch (e) {
@@ -217,11 +259,9 @@ export async function deleteUserAction(userId: string, force = false): Promise<{
     const session = await requireUserManager();
     if (userId === session.user.id) return { error: "You cannot delete your own account." };
 
-    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true } });
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true, organisation: { select: { isFundingAgency: true } } } });
     if (!target) return {};
-    if (session.user.role === "VIC_ADMIN" && target.role !== "PARTNER_ORG") {
-      return { error: "Forbidden: Admins can only manage Partner Organisation accounts." };
-    }
+    assertVicAdminMayManageUser(session.user.role, target);
     if (force && session.user.role !== "SUPER_ADMIN") return { error: "Forbidden: only Super Admin can force-delete an account's history." };
 
     try {
@@ -276,8 +316,9 @@ export async function deleteOrganisationAction(orgId: string): Promise<{ error?:
   try {
     const session = await requireUserManager();
 
-    const org = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true } });
+    const org = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true, isFundingAgency: true } });
     if (!org) return {};
+    assertVicAdminMayManageOrg(session.user.role, org);
 
     const orgUsers = await prisma.user.findMany({ where: { organisationId: orgId }, select: { id: true } });
     const userIds = orgUsers.map((u) => u.id);
@@ -309,11 +350,9 @@ export async function updateUserEmailAction(userId: string, newEmail: string): P
     const email = newEmail.trim().toLowerCase();
     if (!email || !email.includes("@")) return { error: "A valid email address is required." };
 
-    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, email: true } });
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, email: true, organisation: { select: { isFundingAgency: true } } } });
     if (!target) return { error: "Account not found." };
-    if (session.user.role === "VIC_ADMIN" && target.role !== "PARTNER_ORG") {
-      return { error: "Forbidden: Admins can only manage Partner Organisation accounts." };
-    }
+    assertVicAdminMayManageUser(session.user.role, target);
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing && existing.id !== userId) return { error: "Another account already uses that email address." };
@@ -374,15 +413,13 @@ export async function sendReportEmailNowAction(origin: string): Promise<SendRepo
  *  24h token and always returns the real link — even when RESEND_API_KEY isn't configured
  *  (it isn't yet, as of this writing), so the Admin can still copy/share it manually rather
  *  than being told a silent "done" that didn't actually send anything. */
-export async function sendPasswordResetLinkAction(userId: string, origin: string): Promise<{ error?: string; link?: string; email?: SendEmailResult }> {
+export async function sendPasswordResetLinkAction(userId: string, origin: string): Promise<{ error?: string; link?: string; email?: SendEmailResult; invalidatedPriorLink?: boolean }> {
   try {
     const session = await requireUserManager();
 
-    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true, email: true } });
+    const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, name: true, email: true, organisation: { select: { isFundingAgency: true } } } });
     if (!target) return { error: "Account not found." };
-    if (session.user.role === "VIC_ADMIN" && target.role !== "PARTNER_ORG") {
-      return { error: "Forbidden: Admins can only manage Partner Organisation accounts." };
-    }
+    assertVicAdminMayManageUser(session.user.role, target);
 
     const result = await issuePasswordResetToken({ id: userId, name: target.name, email: target.email }, origin, session.user.id);
     revalidatePath("/app/admin/users");

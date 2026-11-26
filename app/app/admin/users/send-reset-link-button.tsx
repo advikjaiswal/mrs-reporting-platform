@@ -25,10 +25,13 @@ export function SendResetLinkButton({ userId }: { userId: string }) {
         return;
       }
       await navigator.clipboard.writeText(result.link).catch(() => {});
+      const priorLinkWarning = result.invalidatedPriorLink
+        ? " Note: this replaces any reset link already sent to them earlier — only THIS new link will work, so if you already shared one, send this one again."
+        : "";
       if (result.email.sent) {
-        toast.success("Reset link emailed", { description: "Also copied to your clipboard as a backup." });
+        toast.success("Reset link emailed", { description: `Also copied to your clipboard as a backup.${priorLinkWarning}` });
       } else {
-        toast.success("Link copied to clipboard", { description: `Email wasn't sent (${result.email.reason}) — share this link with them directly.` });
+        toast.success("Link copied to clipboard", { description: `Email wasn't sent (${result.email.reason}) — share this link with them directly.${priorLinkWarning}` });
       }
     });
   }

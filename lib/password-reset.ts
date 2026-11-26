@@ -42,7 +42,18 @@ export async function issuePasswordResetToken(
   user: { id: string; name: string; email: string },
   origin: string,
   actorId: string
-): Promise<{ link: string; email: SendEmailResult }> {
+): Promise<{ link: string; email: SendEmailResult; invalidatedPriorLink: boolean }> {
+  // /investigate finding (live incident, uma@biome-solutions.com) — every call here
+  // unconditionally overwrites resetToken, silently invalidating whatever link was already
+  // generated and possibly already shared/in-flight with the grantee. With email delivery
+  // inactive (RESEND_API_KEY unset), "Send reset link" is clicked repeatedly by hand (once
+  // self-service, three more times by an admin trying to help) with no indication each click
+  // burns the previous one — the exact sequence that made a real reset "not work": the link
+  // actually handed to the grantee was stale by the time she tried it. Now surfaced to the
+  // caller so the UI can warn instead of silently implying every click is a safe no-op retry.
+  const priorStillValid = await prisma.user.findUnique({ where: { id: user.id }, select: { resetTokenExpiresAt: true } });
+  const invalidatedPriorLink = Boolean(priorStillValid?.resetTokenExpiresAt && priorStillValid.resetTokenExpiresAt > new Date());
+
   const token = randomBytes(32).toString("hex");
   await prisma.user.update({ where: { id: user.id }, data: { resetToken: token, resetTokenExpiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) } });
 
@@ -54,5 +65,5 @@ export async function issuePasswordResetToken(
   });
 
   await logAudit({ actorId, action: "PASSWORD_RESET_LINK_SENT", entityType: "User", entityId: user.id, after: { emailSent: emailResult.sent } });
-  return { link, email: emailResult };
+  return { link, email: emailResult, invalidatedPriorLink };
 }
