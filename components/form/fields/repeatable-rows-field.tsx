@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownField } from "./select-field";
@@ -128,9 +129,24 @@ function RowsTable({
                     </div>
                   ) : c.type === "checkbox" ? (
                     <CheckboxField id={`${id}-${i}-${c.id}`} checked={row[c.id] === "true"} onChange={(v) => updateCell(i, c.id, String(v))} />
+                  ) : c.type === "text" ? (
+                    // Client ask (table 3a, Section 3) — "being able to expand the textbox
+                    // would be helpful" for grantees filling in longer free-text answers
+                    // (Intervention Details etc.). A plain single-line Input never let anyone
+                    // see more than ~20 characters at once. Applies to every plain "text"
+                    // column in every repeatable table (not just 3a) since it's the exact same
+                    // input everywhere — a drag handle (resize-y) plus field-sizing-content
+                    // (Textarea's own default, grows with typed content in supporting
+                    // browsers) let a grantee expand only the cells they actually need to.
+                    <Textarea
+                      value={row[c.id] ?? ""}
+                      onChange={(e) => updateCell(i, c.id, e.target.value)}
+                      className="min-h-8 resize-y py-1.5 text-sm"
+                      rows={1}
+                    />
                   ) : (
                     <Input
-                      type={c.type === "number" || c.type === "currency" ? "number" : c.type === "date" ? "date" : "text"}
+                      type={c.type === "number" || c.type === "currency" ? "number" : "date"}
                       value={row[c.id] ?? ""}
                       onChange={(e) => updateCell(i, c.id, e.target.value)}
                       className="h-8"
