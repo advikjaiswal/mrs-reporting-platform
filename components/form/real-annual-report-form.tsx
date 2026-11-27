@@ -123,22 +123,71 @@ export function RealAnnualReportForm({
   // and skipped whenever there's nothing new to save or the report is locked.
   const lastSavedRef = useRef(initialAnswers);
   const statusesRef = useRef<Record<string, SectionStatus>>({});
+
+  /** /investigate finding, live incident (Wildlife Conservation Society - India,
+   *  2026-11-27) — "we saved draft after every section... twice we lost everything." Root
+   *  cause: this effect fired a brand-new `saveDraft` network call on every 3s-idle gap with
+   *  NO coordination between overlapping in-flight requests — autosave firing again (or the
+   *  explicit "Save Draft" button) while an earlier save was still in flight. Network
+   *  responses aren't guaranteed to resolve in the order they were sent; if an EARLIER save
+   *  (captured from a less-complete `answers` snapshot) happened to resolve AFTER a LATER,
+   *  more-complete save, the stale response's data landed in the DB last — silently
+   *  overwriting newer answers with older ones. protectCompletedSections (submission-locking.ts)
+   *  only re-protects sections already marked Completed, so this was fully exposed for every
+   *  Pending/Partial section, which is exactly what this org lost. High-frequency typers over a
+   *  spotty connection (642 DATA_EDIT events logged for this one submission) made the race easy
+   *  to hit, not a rare edge case.
+   *
+   *  Fixed by serializing every save (autosave AND the manual button) through `runSave`: at
+   *  most one save request is ever in flight; a trigger that arrives while one is already
+   *  running is queued (overwriting any earlier queued state, never stacking every
+   *  intermediate keystroke) and automatically re-fired the instant the in-flight one finishes
+   *  — so the save that actually lands last is always built from the LATEST answers, not
+   *  whichever response happens to arrive last. */
+  const saveInFlightRef = useRef(false);
+  const pendingSaveRef = useRef<{ answers: AllAnswers; manual: boolean } | null>(null);
+
+  async function runSave(ansToSave: AllAnswers, manual: boolean): Promise<{ error?: string }> {
+    if (saveInFlightRef.current) {
+      // Always keep the freshest answers; a manual request anywhere in the queue means the
+      // eventual re-fire still owes the user a toast, not a silently-swallowed background save.
+      pendingSaveRef.current = { answers: ansToSave, manual: manual || (pendingSaveRef.current?.manual ?? false) };
+      return {};
+    }
+    saveInFlightRef.current = true;
+    if (!manual) setAutosaveState("saving");
+    try {
+      const result = await saveDraft(ansToSave, statusesRef.current);
+      if (result.error) {
+        if (manual) toast.error("Couldn't save draft", { description: result.error });
+        else setAutosaveState("error");
+        return result;
+      }
+      lastSavedRef.current = ansToSave;
+      // Manual "Save Draft" always lands on DRAFT (e.g. resuming a RETURNED report); passive
+      // autosave only bumps NOT_STARTED → DRAFT, never overriding RETURNED/SUBMITTED on its own.
+      setStatus((s) => (manual ? "DRAFT" : s === "NOT_STARTED" ? "DRAFT" : s));
+      setAutosaveState("saved");
+      if (manual) toast.success("Draft saved", { description: "Your answers are saved to the server." });
+      return {};
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Couldn't save the draft.";
+      if (manual) toast.error("Couldn't save draft", { description: message });
+      else setAutosaveState("error");
+      return { error: message };
+    } finally {
+      saveInFlightRef.current = false;
+      const queued = pendingSaveRef.current;
+      pendingSaveRef.current = null;
+      if (queued) void runSave(queued.answers, queued.manual);
+    }
+  }
+
   useEffect(() => {
     if (fullyLocked) return;
     if (answers === lastSavedRef.current) return;
     const timer = setTimeout(() => {
-      setAutosaveState("saving");
-      saveDraft(answers, statusesRef.current)
-        .then((result) => {
-          if (result.error) {
-            setAutosaveState("error");
-            return;
-          }
-          lastSavedRef.current = answers;
-          setStatus((s) => (s === "NOT_STARTED" ? "DRAFT" : s));
-          setAutosaveState("saved");
-        })
-        .catch(() => setAutosaveState("error"));
+      void runSave(answers, false);
     }, 3000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,15 +219,7 @@ export function RealAnnualReportForm({
 
   function handleSaveDraft() {
     startTransition(async () => {
-      const result = await saveDraft(answers, statuses);
-      if (result.error) {
-        toast.error("Couldn't save draft", { description: result.error });
-        return;
-      }
-      lastSavedRef.current = answers;
-      setAutosaveState("saved");
-      setStatus("DRAFT");
-      toast.success("Draft saved", { description: "Your answers are saved to the server." });
+      await runSave(answers, true);
     });
   }
 
