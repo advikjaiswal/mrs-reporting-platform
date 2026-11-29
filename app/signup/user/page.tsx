@@ -8,7 +8,12 @@ import { SignupUserForm } from "./signup-user-form";
 export const dynamic = "force-dynamic";
 
 export default async function SignupUserPage() {
+  // Funding agencies (RMF, ZBL, etc.) are intermediaries, not grantees — the client's explicit
+  // ask was that they be "visible and accessible exclusively to the Super Admin." This public,
+  // unauthenticated page must exclude them from the dropdown, same restriction already enforced
+  // on the admin side (app/app/admin/users/page.tsx's mainOrgs split).
   const orgs = await prisma.organisation.findMany({
+    where: { isFundingAgency: false },
     orderBy: { name: "asc" },
     select: { id: true, name: true, verificationStatus: true, rejectionReason: true },
   });

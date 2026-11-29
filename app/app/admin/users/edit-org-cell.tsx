@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { editOrganisationAction } from "../actions";
 
-type OrgFields = { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[]; parentOrganisationId: string | null };
+type OrgFields = { name: string; orgType: string; contactEmail: string | null; contactPhone: string | null; states: string[]; parentOrganisationId: string | null; isFundingAgency?: boolean };
 
 /** Client follow-up round 3 — "we should have the ability to edit organizational profiles,"
  *  which never existed before this. Same toggle-to-inline-form pattern as
@@ -16,8 +16,12 @@ type OrgFields = { name: string; orgType: string; contactEmail: string | null; c
  *  doesn't touch verification status — that's Verify/Reject's job, not Edit's.
  *
  *  Org hierarchy (2026-11-16) — `otherOrgs` excludes this org itself (an org can't be its
- *  own parent, enforced again server-side in editOrganisationAction). */
-export function EditOrgCell({ orgId, org, otherOrgs }: { orgId: string; org: OrgFields; otherOrgs: { id: string; name: string }[] }) {
+ *  own parent, enforced again server-side in editOrganisationAction).
+ *
+ *  Funding agencies (2026-11-17) — `isSuperAdmin` gates the "Funding agency" checkbox; a
+ *  VIC_ADMIN never sees it, and editOrganisationAction ignores the field from anyone else
+ *  anyway (defense in depth, not just a hidden input). */
+export function EditOrgCell({ orgId, org, otherOrgs, isSuperAdmin = false }: { orgId: string; org: OrgFields; otherOrgs: { id: string; name: string }[]; isSuperAdmin?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +98,7 @@ export function EditOrgCell({ orgId, org, otherOrgs }: { orgId: string; org: Org
           disabled={pending}
           className="h-8 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs"
         >
-          <option value="">— Direct grantee (reports to VIC) —</option>
+          <option value="">— Reports directly to VIC —</option>
           {otherOrgs.map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
@@ -102,6 +106,12 @@ export function EditOrgCell({ orgId, org, otherOrgs }: { orgId: string; org: Org
           ))}
         </select>
       </div>
+      {isSuperAdmin && (
+        <label className="flex items-center gap-2 text-[11px] text-foreground">
+          <input type="checkbox" name="isFundingAgency" defaultChecked={org.isFundingAgency} disabled={pending} className="size-3.5" />
+          Funding agency (RMF, ZBL, etc.) — hides this org and its accounts from Admin, Super Admin only
+        </label>
+      )}
       <div className="mt-1 flex items-center gap-2">
         <Button size="sm" type="submit" disabled={pending}>
           <Check className="size-3.5" />

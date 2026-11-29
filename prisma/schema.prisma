@@ -83,6 +83,16 @@ model Organisation {
   parentOrganisation    Organisation?  @relation("OrgHierarchy", fields: [parentOrganisationId], references: [id])
   childOrganisations    Organisation[] @relation("OrgHierarchy")
 
+  // Client follow-up (2026-11-17) — "RMF Master Admin and RMF should not be included under
+  // account credentials or organisations." RMF (and ZBL/any future grant agency) is a funding
+  // intermediary, not a grantee — its own org profile and its account(s) must be visible and
+  // editable ONLY by Super Admin, same as Nasrulla's/Chaitra's/Aravind's VIC_ADMIN accounts
+  // already are. This flag is what the admin page (app/app/admin/users/page.tsx) uses to split
+  // a funding agency's org + its users out of the regular Organisations/Account-credentials
+  // tables (which VIC_ADMIN can see) into a separate Super-Admin-only panel — enforced again
+  // server-side in actions.ts, not just hidden in the UI.
+  isFundingAgency Boolean @default(false)
+
   users        User[]         @relation("OrgUsers")
   programmes   Programme[]
   submissions  Submission[]

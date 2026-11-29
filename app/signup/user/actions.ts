@@ -37,8 +37,13 @@ export async function createUserProfileAction(
   const allowed = await checkRateLimit(`signup-user:${ip}`, 5, 60 * 60 * 1000);
   if (!allowed) return { error: "Too many attempts from this connection recently. Please try again later." };
 
-  const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { id: true, verificationStatus: true } });
-  if (!org) return { error: "That organisation couldn't be found. Please pick it from the list again." };
+  const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { id: true, verificationStatus: true, isFundingAgency: true } });
+  // Funding agencies are never offered in this page's dropdown (see page.tsx's query), but
+  // that's a client-side list, not a trust boundary — re-checked here so a crafted request for
+  // a funding agency's id can't self-register a PARTNER_ORG account under it regardless.
+  // Same "couldn't be found" message as a genuinely missing org — never confirms the id
+  // belongs to a real (just restricted) organisation.
+  if (!org || org.isFundingAgency) return { error: "That organisation couldn't be found. Please pick it from the list again." };
   if (org.verificationStatus !== "VERIFIED") return { error: "This organisation hasn't been verified yet — ask your VIC Point of Contact." };
 
   const existing = await prisma.user.findUnique({ where: { email } });
