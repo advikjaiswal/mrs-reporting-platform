@@ -9,6 +9,7 @@ import { logAudit } from "@/lib/audit";
 import { notifyRoles, notifyOrgPartners } from "@/lib/notify";
 import { uploadDocument } from "@/lib/blob";
 import { protectCompletedSections } from "@/lib/submission-locking";
+import { sectionKeyFromCode } from "@/lib/data/forms";
 
 type Answers = Record<string, Record<string, unknown>>;
 type Completion = Record<string, string>;
@@ -52,6 +53,34 @@ async function assertEditable(orgId: string, periodId: string) {
   return { session, org, existing };
 }
 
+/** Mirrors `isLockableSection` in components/form/real-annual-report-form.tsx — see that
+ *  file's doc comment for the full story (live-reported bug, 2026-12-02: "Appendix: Supporting
+ *  Documents" was getting locked after one optional file upload, blocking every further
+ *  upload). Must stay in sync with the client's copy: a section only becomes non-lockable when
+ *  it has no required/mcaMandatory question AND more than half its questions are type "file" —
+ *  checked live against production, every section except "MCA/CSR Compliance Summary" has zero
+ *  required/mcaMandatory questions, so "no required field" alone would disable locking almost
+ *  everywhere, not just this one section. Queried fresh every save (not cached), so this
+ *  self-corrects any submission already wrongly marked Completed — no backfill needed. Only
+ *  called when `existing` is SUBMITTED — protectCompletedSections is a no-op otherwise anyway. */
+async function getNonLockableSectionIds(schemaVersionId: string): Promise<Set<string>> {
+  const sections = await prisma.formSectionDef.findMany({
+    where: { schemaVersionId },
+    select: { code: true, questions: { select: { type: true, required: true, mcaMandatory: true } } },
+  });
+  // `sectionCompletion`/`answers` are keyed by "a"+code (sectionKeyFromCode), never the raw
+  // FormSectionDef cuid — see lib/data/forms.ts's own warning not to re-derive this inline.
+  return new Set(
+    sections
+      .filter((s) => {
+        if (s.questions.some((q) => q.required || q.mcaMandatory)) return false;
+        const fileFieldCount = s.questions.filter((q) => q.type === "file").length;
+        return fileFieldCount * 2 > s.questions.length;
+      })
+      .map((s) => sectionKeyFromCode(s.code))
+  );
+}
+
 // Checklist #4/#5 follow-up — "locking filled section is fine but unfilled section should be
 // editable and submittable for organisations." A SUBMITTED report is no longer locked
 // all-or-nothing: a section that was already "Completed" at submission time stays locked
@@ -73,7 +102,8 @@ export async function saveDraftAction(
 ): Promise<{ submissionId?: string; error?: string }> {
   try {
     const { session, org, existing } = await assertEditable(orgId, periodId);
-    const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
+    const nonLockableSectionIds = existing?.status === "SUBMITTED" ? await getNonLockableSectionIds(existing.schemaVersionId) : undefined;
+    const protectedData = protectCompletedSections(answers, sectionCompletion, existing, nonLockableSectionIds);
     // A SUBMITTED report saving further progress on its still-open sections stays SUBMITTED —
     // only a brand-new or previously-RETURNED draft moves to DRAFT on save.
     const nextStatus = existing?.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
@@ -114,7 +144,8 @@ export async function submitAction(
 ): Promise<{ submissionId?: string; error?: string }> {
   try {
     const { session, org, existing } = await assertEditable(orgId, periodId);
-    const protectedData = protectCompletedSections(answers, sectionCompletion, existing);
+    const nonLockableSectionIds = existing?.status === "SUBMITTED" ? await getNonLockableSectionIds(existing.schemaVersionId) : undefined;
+    const protectedData = protectCompletedSections(answers, sectionCompletion, existing, nonLockableSectionIds);
     // The original submission timestamp is preserved when finishing up previously-open
     // sections on an already-SUBMITTED report — this is "submit the rest", not a fresh submission.
     const submittedAt = existing?.status === "SUBMITTED" && existing.submittedAt ? existing.submittedAt : new Date();

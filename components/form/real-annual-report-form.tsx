@@ -53,6 +53,29 @@ function isRequiredAndVisible(field: FormSection["fields"][number], answers: Sec
  *  keystroke in the Remark box, or from Section 2 merely being opened. */
 const NON_SUBSTANTIVE_FIELD_IDS = new Set(["remarks", ...AUTO_CALC_FIELD_IDS]);
 
+/** Live-reported bug (2026-12-02, client: "can't upload anything in Section 17") — confirmed
+ *  live against production: 11 of 19 already-submitted orgs have "a17" (Appendix: Supporting
+ *  Documents) wrongly marked Completed-and-locked after attaching just one of its five
+ *  optional file fields, one of them ("Palluyir Trust") literally wrote "Unable to upload the
+ *  documents here" into the section's own description box as a workaround. A section with no
+ *  required field has no real "done" state — `computeStatus` correctly calls it "Completed"
+ *  the moment one field is touched, but for an evidence/appendix section that only means
+ *  "there's at least one document so far," not "finished," and locking it on submit means the
+ *  grantee can never attach a SECOND document afterward.
+ *
+ *  This can't be "any section with no required field" — checked live against the production
+ *  schema and EVERY section except "MCA/CSR Compliance Summary" has zero required/mcaMandatory
+ *  fields, so that rule would have disabled per-section locking almost everywhere, not just
+ *  Section 17. The actual distinguishing trait is that Section 17 is the only section where
+ *  file-upload fields are a MAJORITY of its content (5 of 6) — Sections 1/2/11 each have one
+ *  incidental file field alongside a majority of real narrative/financial content that
+ *  genuinely IS finished once submitted, and must keep locking exactly as before. */
+function isLockableSection(section: FormSection): boolean {
+  if (section.fields.some((f) => f.required || f.mcaMandatory)) return true;
+  const fileFieldCount = section.fields.filter((f) => f.type === "file").length;
+  return fileFieldCount * 2 <= section.fields.length;
+}
+
 function computeStatus(section: FormSection, answers: SectionAnswers, tier: "A" | "B" | "C"): SectionStatus {
   const visibleRequired = section.fields.filter((f) => isRequiredAndVisible(f, answers, tier));
   if (visibleRequired.length === 0) {
@@ -111,7 +134,9 @@ export function RealAnnualReportForm({
     if (initialStatus !== "SUBMITTED") return new Set();
     const grantReceivedAtLoad = parseFloat(String((initialAnswers.a1 as Record<string, unknown> | undefined)?.cumulativeGrantReceived ?? ""));
     const tierAtLoad = tierForGrant(Number.isFinite(grantReceivedAtLoad) && grantReceivedAtLoad > 0 ? grantReceivedAtLoad : fallbackGrantReceived);
-    return new Set(sections.filter((s) => computeStatus(s, initialAnswers[s.id] ?? {}, tierAtLoad) === "Completed").map((s) => s.id));
+    return new Set(
+      sections.filter((s) => isLockableSection(s) && computeStatus(s, initialAnswers[s.id] ?? {}, tierAtLoad) === "Completed").map((s) => s.id)
+    );
   });
   function isSectionLocked(sectionId: string): boolean {
     return fullyLocked || (status === "SUBMITTED" && lockedSectionIds.has(sectionId));

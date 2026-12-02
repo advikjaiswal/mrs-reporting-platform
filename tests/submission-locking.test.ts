@@ -64,3 +64,21 @@ test("SUBMITTED + existing sectionCompletion/answers are malformed (null/missing
   const result = protectCompletedSections({ a1: { name: "New" } }, { a1: "Partial" }, existing);
   assert.deepEqual(result, { answers: { a1: { name: "New" } }, completion: { a1: "Partial" } });
 });
+
+test("SUBMITTED + section was Completed but is in nonLockableSectionIds (e.g. an all-optional appendix) — stays open, a new upload is accepted", () => {
+  // Reproduces the live bug: Section 17 ("Appendix: Supporting Documents") got marked
+  // Completed in a prior save the moment ONE optional file was attached, then SUBMITTED.
+  // Without the exclusion, the second upload below would get discarded and the stored
+  // single-file answer restored instead — exactly the "uploads don't work" symptom reported.
+  const existing = {
+    answers: { a17: { supportingDocument1: "/api/attachments/old-file" } },
+    sectionCompletion: { a17: "Completed" },
+    status: "SUBMITTED",
+  };
+  const incoming = { a17: { supportingDocument1: "/api/attachments/old-file", supportingDocument2: "/api/attachments/new-file" } };
+  const result = protectCompletedSections(incoming, { a17: "Completed" }, existing, new Set(["a17"]));
+  assert.deepEqual(result.answers.a17, {
+    supportingDocument1: "/api/attachments/old-file",
+    supportingDocument2: "/api/attachments/new-file",
+  }, "a17 is non-lockable — the newly uploaded second document must be accepted, not discarded");
+});
