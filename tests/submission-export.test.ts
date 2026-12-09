@@ -68,3 +68,31 @@ test('turns a stored /api/attachments path into an absolute, clickable URL', () 
   const row = submissionToWideRow(withFile as never, 'https://example.com');
   assert.equal(row['a1.grantAgreementYear'], 'https://example.com/api/attachments/abc123');
 });
+
+test('client-reported bug fix (2026-12-09) — a repeatable-table question renders as labeled rows, not an unbroken flattened blob', () => {
+  const tableSchema = {
+    version: '1.2',
+    sections: [
+      {
+        code: '4',
+        title: 'Output Summary',
+        questions: [
+          {
+            fieldKey: 'outputs',
+            label: 'Output Indicators',
+            type: 'repeatable',
+            columns: [{ id: 'programme', label: 'Programme' }, { id: 'indicator', label: 'Indicator' }],
+            numberOverride: null,
+          },
+        ],
+      },
+    ],
+  };
+  const tableSubmission = {
+    ...submission,
+    schemaVersion: tableSchema as never,
+    answers: { a4: { outputs: [{ programme: 'River Basin', indicator: 'Hectares restored' }] } },
+  };
+  const row = submissionToWideRow(tableSubmission as never, 'https://example.com');
+  assert.equal(row['a4.outputs'], 'Row 1: Programme: River Basin | Indicator: Hectares restored');
+});

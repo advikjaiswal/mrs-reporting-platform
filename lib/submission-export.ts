@@ -1,5 +1,7 @@
 import { letterFor } from "./form-numbering";
 import { tierForGrant } from "./data/tier";
+import { flattenAnswer } from "./text-utils";
+import { extractTableForQuestion, tableToReadableText } from "./submission-tables";
 
 /**
  * Checklist "CSV export structure" fix — one row per organisation/submission, one column
@@ -24,7 +26,11 @@ type ExportSubmission = {
   submittedBy: { name: string } | null;
   schemaVersion: {
     version: string;
-    sections: { code: string; title: string; questions: { fieldKey: string; label: string; numberOverride: string | null; consumesLetterSlot?: boolean | null }[] }[];
+    sections: {
+      code: string;
+      title: string;
+      questions: { fieldKey: string; label: string; type: string; columns?: unknown; numberOverride: string | null; consumesLetterSlot?: boolean | null }[];
+    }[];
   };
   answers: unknown;
 };
@@ -44,49 +50,6 @@ const FIXED_COLUMNS = [
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function stripHtml(value: string): string {
-  return value
-    .replace(/<br\s*\/?\s*>|<\/p>|<\/div>|<\/li>/gi, "\n")
-    .replace(/<\/?[a-z][^>]*>/gi, "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&amp;/gi, "&")
-    .trim();
-}
-
-/** Turns an arbitrarily-nested answer value (scalar, repeatable rows, nested project/mechanism
- *  arrays) into one readable string for a single CSV cell. Rows join with " | ", a row's own
- *  fields join with "; " — accurate and complete, if not maximally pretty for very deep nesting. */
-function flattenAnswer(value: unknown, origin: string): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") {
-    const text = stripHtml(value);
-    // File-type answers on the real app are stored as a relative /api/attachments/<id> path —
-    // make it a clickable absolute URL so it's directly usable from an emailed/downloaded CSV.
-    return text.startsWith("/api/attachments/") ? `${origin}${text}` : text;
-  }
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) {
-    return value
-      .map((v) => flattenAnswer(v, origin))
-      .filter(Boolean)
-      .join(" | ");
-  }
-  if (typeof value === "object") {
-    return Object.entries(record(value))
-      .map(([k, v]) => {
-        const s = flattenAnswer(v, origin);
-        return s ? `${k}: ${s}` : null;
-      })
-      .filter(Boolean)
-      .join("; ");
-  }
-  return String(value);
 }
 
 /** The full column list for a given schema version — stable across every submission on it. */
@@ -127,8 +90,59 @@ export function submissionToWideRow(submission: ExportSubmission, origin: string
   for (const section of submission.schemaVersion.sections) {
     const sectionAnswers = record(answers[`a${section.code}`]);
     for (const q of section.questions) {
-      row[`a${section.code}.${q.fieldKey}`] = flattenAnswer(sectionAnswers[q.fieldKey], origin);
+      const value = sectionAnswers[q.fieldKey];
+      const table = extractTableForQuestion(q, value, origin);
+      row[`a${section.code}.${q.fieldKey}`] = table ? tableToReadableText(table) : flattenAnswer(value, origin);
     }
   }
   return row;
+}
+
+/**
+ * One real spreadsheet per table-bearing question (Section 4's "Output Indicators", Section
+ * 12's "Risk & Mitigation", etc.), one genuine row per table entry — not one giant cell. Used
+ * to add extra sheets to the XLSX export; CSV has no multi-sheet equivalent, so it keeps the
+ * readable-text fallback from submissionToWideRow() above instead.
+ */
+export function buildExtraTableSheets(
+  submissions: ExportSubmission[],
+  origin: string
+): { name: string; columns: { key: string; label: string }[]; rows: Record<string, string>[] }[] {
+  const sheets = new Map<string, { name: string; columns: { key: string; label: string }[]; rows: Record<string, string>[] }>();
+
+  for (const submission of submissions) {
+    const answers = record(submission.answers);
+    for (const section of submission.schemaVersion.sections) {
+      const sectionAnswers = record(answers[`a${section.code}`]);
+      for (const q of section.questions) {
+        const table = extractTableForQuestion(q, sectionAnswers[q.fieldKey], origin);
+        if (!table) continue;
+
+        const sheetKey = `${section.code}.${q.fieldKey}`;
+        if (!sheets.has(sheetKey)) {
+          sheets.set(sheetKey, {
+            name: `${section.code}. ${q.label}`,
+            columns: [
+              { key: "organisation", label: "Organisation" },
+              { key: "period", label: "Reporting Period" },
+              { key: "submissionId", label: "Submission ID" },
+              ...table.columns,
+            ],
+            rows: [],
+          });
+        }
+        const sheet = sheets.get(sheetKey)!;
+        for (const row of table.rows) {
+          sheet.rows.push({
+            organisation: submission.organisation.name,
+            period: submission.reportingPeriod.label,
+            submissionId: submission.id,
+            ...row,
+          });
+        }
+      }
+    }
+  }
+
+  return [...sheets.values()];
 }

@@ -1,5 +1,7 @@
 import { Document, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { letterFor } from "./form-numbering";
+import { flattenAnswer } from "./text-utils";
+import { extractTableForQuestion, type ExtractedTable } from "./submission-tables";
 
 /**
  * "Download the whole report" — checklist follow-up. A readable, printable PDF of one full
@@ -17,26 +19,17 @@ type PdfSubmission = {
   submittedBy: { name: string } | null;
   schemaVersion: {
     version: string;
-    sections: { code: string; title: string; questions: { fieldKey: string; label: string; numberOverride: string | null; consumesLetterSlot?: boolean | null }[] }[];
+    sections: {
+      code: string;
+      title: string;
+      questions: { fieldKey: string; label: string; type: string; columns?: unknown; numberOverride: string | null; consumesLetterSlot?: boolean | null }[];
+    }[];
   };
   answers: unknown;
 };
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function stripHtml(value: string): string {
-  return value
-    .replace(/<br\s*\/?\s*>|<\/p>|<\/div>|<\/li>/gi, "\n")
-    .replace(/<\/?[a-z][^>]*>/gi, "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&amp;/gi, "&")
-    .trim();
 }
 
 /** @react-pdf/renderer's default (Helvetica, a PDF standard font) has no glyph for ₹ or most
@@ -47,26 +40,6 @@ function stripHtml(value: string): string {
  *  every piece of PDF text — labels (which bake "(₹)" into the question wording) and values. */
 function pdfSafeText(value: string): string {
   return value.replace(/₹/g, "Rs. ");
-}
-
-function flattenAnswer(value: unknown, origin: string): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") {
-    const text = stripHtml(value);
-    return text.startsWith("/api/attachments/") ? `${origin}${text}` : text;
-  }
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) return value.map((v) => flattenAnswer(v, origin)).filter(Boolean).join(" | ");
-  if (typeof value === "object") {
-    return Object.entries(record(value))
-      .map(([k, v]) => {
-        const s = flattenAnswer(v, origin);
-        return s ? `${k}: ${s}` : null;
-      })
-      .filter(Boolean)
-      .join("; ");
-  }
-  return String(value);
 }
 
 const styles = StyleSheet.create({
@@ -81,7 +54,41 @@ const styles = StyleSheet.create({
   answer: { color: "#333333" },
   empty: { color: "#999999", fontStyle: "italic" },
   footer: { position: "absolute", bottom: 20, left: 36, right: 36, fontSize: 7.5, color: "#999999", textAlign: "center" },
+  table: { marginTop: 2, marginBottom: 4, border: "0.75pt solid #cccccc" },
+  tableHeaderRow: { flexDirection: "row", backgroundColor: "#eef7ee" },
+  tableRow: { flexDirection: "row", borderTop: "0.5pt solid #dddddd" },
+  tableHeaderCell: { flex: 1, fontSize: 6.5, fontWeight: 700, padding: 3, color: "#0ca30c" },
+  tableCell: { flex: 1, fontSize: 6.5, padding: 3, color: "#333333", borderLeft: "0.5pt solid #dddddd" },
 });
+
+/** Section 4/5/6/12/14 (and every other repeatable/structured-table question) — client-
+ *  reported bug (2026-12-09): these were rendered as one giant flattened paragraph, which read
+ *  as "the table is missing" rather than a table. Draws a real grid instead: header row of the
+ *  question's own declared column labels, one data row per table entry. `wrap={false}` on each
+ *  row only (not the table as a whole) so a single row never splits awkwardly across a page
+ *  break while a long table can still flow across several pages. */
+function renderTable(table: ExtractedTable) {
+  return (
+    <View style={styles.table}>
+      <View style={styles.tableHeaderRow}>
+        {table.columns.map((c) => (
+          <Text key={c.key} style={styles.tableHeaderCell}>
+            {pdfSafeText(c.label)}
+          </Text>
+        ))}
+      </View>
+      {table.rows.map((row, i) => (
+        <View key={i} style={styles.tableRow} wrap={false}>
+          {table.columns.map((c, ci) => (
+            <Text key={c.key} style={[styles.tableCell, ci === 0 ? { borderLeft: "none" } : {}]}>
+              {pdfSafeText(row[c.key] || "—")}
+            </Text>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export async function renderSubmissionPdf(submission: PdfSubmission, origin: string): Promise<Buffer> {
   const answers = record(submission.answers);
@@ -120,7 +127,21 @@ export async function renderSubmissionPdf(submission: PdfSubmission, origin: str
                 const consumesSlot = !q.numberOverride || q.consumesLetterSlot !== false;
                 const number = q.numberOverride ?? `${section.code}${letterFor(letterIndex)}`;
                 if (consumesSlot) letterIndex++;
-                const text = pdfSafeText(flattenAnswer(sectionAnswers[q.fieldKey], origin));
+                const value = sectionAnswers[q.fieldKey];
+                const table = extractTableForQuestion(q, value, origin);
+
+                if (table) {
+                  return (
+                    <View key={q.fieldKey} style={styles.qa}>
+                      <Text style={styles.question}>
+                        {number}. {pdfSafeText(q.label)}
+                      </Text>
+                      {renderTable(table)}
+                    </View>
+                  );
+                }
+
+                const text = pdfSafeText(flattenAnswer(value, origin));
                 return (
                   <View key={q.fieldKey} style={styles.qa} wrap={false}>
                     <Text style={styles.question}>

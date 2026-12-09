@@ -2,9 +2,9 @@ import { requireSessionOrThrow } from "@/lib/authz/session";
 import { orgScopeWhere } from "@/lib/authz/scope";
 import { prisma } from "@/lib/db/client";
 import { getActiveSchemaVersion } from "@/lib/data/forms";
-import { wideColumnsForSchema, submissionToWideRow } from "@/lib/submission-export";
+import { wideColumnsForSchema, submissionToWideRow, buildExtraTableSheets } from "@/lib/submission-export";
 import { toCsv, csvResponse } from "@/lib/csv";
-import { toXlsxBuffer, xlsxResponse } from "@/lib/xlsx-export";
+import { toMultiSheetXlsxBuffer, xlsxResponse } from "@/lib/xlsx-export";
 
 export async function GET(request: Request) {
   let session;
@@ -44,9 +44,15 @@ export async function GET(request: Request) {
   const rows = submissions.map((s) => submissionToWideRow(s, url.origin));
   const today = new Date().toISOString().slice(0, 10);
 
-  // Review item #9 — CSV and XLSX, same wide-format data either way.
+  // Review item #9 — CSV and XLSX. XLSX additionally gets one real sheet per repeatable-table
+  // question (Section 4 Output, Section 12 Risk & Mitigation, etc.) with one genuine row per
+  // table entry, since a single wide cell can't show one-to-many table data in table form —
+  // see lib/submission-export.ts's buildExtraTableSheets. CSV is a single flat file and keeps
+  // the "Submissions" sheet's readable-text cell (one labeled line per row) as its only option.
   if (params.get("format") === "xlsx") {
-    return xlsxResponse(`annual-report-data-${today}.xlsx`, await toXlsxBuffer(rows, columns, "Annual Report Data"));
+    const extraSheets = buildExtraTableSheets(submissions, url.origin);
+    const sheets = [{ name: "Submissions", columns, rows }, ...extraSheets];
+    return xlsxResponse(`annual-report-data-${today}.xlsx`, await toMultiSheetXlsxBuffer(sheets));
   }
   return csvResponse(`annual-report-data-${today}.csv`, toCsv(rows, columns));
 }
