@@ -3,8 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { UploadCloud, FileCheck2, X, Link2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { isAuthFailureMessage, SESSION_EXPIRED_MESSAGE } from "@/lib/text-utils";
 
 const ATTACHMENT_ID_RE = /^\/api\/attachments\/([^/?]+)$/;
+
+/** Live incident (2026-12-09) — "upload shows an error in Section 1." Same root cause as the
+ *  save-draft crash (see real-annual-report-form.tsx's handleSaveFailure): an expired 12h
+ *  session hitting this upload Server Action either gets redirected (a generic, unhelpful
+ *  decode-failure message) or, once the request reaches the action, a clean but still unhelpful
+ *  "Not authenticated" from requireSessionOrThrow. Either way, the raw message tells a grantee
+ *  nothing actionable — this turns it into the same clear instruction. */
+function friendlyUploadError(message: string): string {
+  return isAuthFailureMessage(message) ? `${SESSION_EXPIRED_MESSAGE} Then try uploading again.` : message;
+}
 
 /**
  * `onUpload` is optional so this stays a drop-in no-op everywhere it was
@@ -65,7 +76,7 @@ export function FileUploadField({
     try {
       const result = await onUpload(file);
       if (result.error) {
-        setError(result.error);
+        setError(friendlyUploadError(result.error));
         setFileName(null);
       } else if (result.url) {
         onChange?.(result.url);
@@ -73,7 +84,7 @@ export function FileUploadField({
     } catch (e) {
       // uploadAttachmentAction returns {error} instead of throwing — this catch is only a
       // backstop for a genuinely unexpected failure (network drop, etc.), not the primary path.
-      setError(e instanceof Error ? e.message : "Upload failed — try again.");
+      setError(friendlyUploadError(e instanceof Error ? e.message : "Upload failed — try again."));
       setFileName(null);
     } finally {
       setUploading(false);

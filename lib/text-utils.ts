@@ -9,6 +9,19 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+/** Live incident (2026-12-09/10) — expired-session failures on the Annual Report form (save,
+ *  upload, submit) surfaced as either a clean-but-unhelpful "Not authenticated"/"deactivated"
+ *  message from requireSessionOrThrow, or (when middleware's own redirect intercepts the
+ *  Server Action request before it reaches that check) a generic, un-decodable-response crash
+ *  message from the browser's action-dispatch runtime. Neither tells a grantee what actually
+ *  happened or what to do — this is the one place both client components turn either case into
+ *  the same clear, actionable instruction. */
+export function isAuthFailureMessage(message: string): boolean {
+  return /not authenticated|deactivated|unexpected response|failed to fetch|networkerror/i.test(message);
+}
+
+export const SESSION_EXPIRED_MESSAGE = "Your session may have expired. Open a new tab, log in again, then come back here and try again.";
+
 export function stripHtml(value: string): string {
   return value
     .replace(/<br\s*\/?\s*>|<\/p>|<\/div>|<\/li>/gi, "\n")

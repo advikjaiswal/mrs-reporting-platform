@@ -12,6 +12,7 @@ import { FormQuestionPanel, AUTO_CALC_FIELD_IDS } from "./form-question-panel";
 import { FormGuidancePanel } from "./form-guidance-panel";
 import { GuidelinesPanel } from "./guidelines-panel";
 import { tierForGrant, TIER_LABEL } from "@/lib/data/tier";
+import { isAuthFailureMessage } from "@/lib/text-utils";
 import type { AllAnswers } from "@/lib/submission-storage";
 import type { FormSection, FormGuidanceEntry, SectionStatus } from "@/types";
 
@@ -171,6 +172,33 @@ export function RealAnnualReportForm({
    *  whichever response happens to arrive last. */
   const saveInFlightRef = useRef(false);
   const pendingSaveRef = useRef<{ answers: AllAnswers; manual: boolean } | null>(null);
+  const sessionWarnedRef = useRef(false);
+
+  function handleSaveFailure(message: string, manual: boolean) {
+    // Live incident (2026-12-09/10) — "data disappears after upload... happening in all
+    // sections" + the screenshot'd "Couldn't save draft: An unexpected response was received
+    // from the server." Autosave failures used to only flip a small, easy-to-miss status-bar
+    // flag (no toast at all) — so a grantee whose 12h session (PRD §14.3) quietly expired
+    // mid-session kept typing for however long, with every autosave silently failing in the
+    // background, and only discovered it on reload (last-saved draft replacing their unsaved
+    // work — "the data disappeared") or on their next manual save, by which point real work was
+    // already at risk. Whatever actually threw here — the generic decode crash a session-expiry
+    // redirect produces, or the clean "Not authenticated"/"deactivated" message the action
+    // itself returns once the request does reach it — gets the SAME loud, persistent,
+    // un-missable warning now, regardless of manual vs. autosave, shown once per page load (a
+    // fresh one every 3s-autosave-retry would just be noise once the user has already seen it).
+    if (isAuthFailureMessage(message) && !sessionWarnedRef.current) {
+      sessionWarnedRef.current = true;
+      toast.error("Your session may have expired — your save did NOT go through", {
+        description:
+          'Open a NEW tab, log in again there, then come back to THIS tab and click "Save Draft" to retry. Do not reload or close this tab first — your typed answers are still here, just not saved to the server yet.',
+        duration: Infinity,
+      });
+    } else if (manual) {
+      toast.error("Couldn't save draft", { description: message });
+    }
+    if (!manual) setAutosaveState("error");
+  }
 
   async function runSave(ansToSave: AllAnswers, manual: boolean): Promise<{ error?: string }> {
     if (saveInFlightRef.current) {
@@ -184,11 +212,11 @@ export function RealAnnualReportForm({
     try {
       const result = await saveDraft(ansToSave, statusesRef.current);
       if (result.error) {
-        if (manual) toast.error("Couldn't save draft", { description: result.error });
-        else setAutosaveState("error");
+        handleSaveFailure(result.error, manual);
         return result;
       }
       lastSavedRef.current = ansToSave;
+      sessionWarnedRef.current = false;
       // Manual "Save Draft" always lands on DRAFT (e.g. resuming a RETURNED report); passive
       // autosave only bumps NOT_STARTED → DRAFT, never overriding RETURNED/SUBMITTED on its own.
       setStatus((s) => (manual ? "DRAFT" : s === "NOT_STARTED" ? "DRAFT" : s));
@@ -197,8 +225,7 @@ export function RealAnnualReportForm({
       return {};
     } catch (e) {
       const message = e instanceof Error ? e.message : "Couldn't save the draft.";
-      if (manual) toast.error("Couldn't save draft", { description: message });
-      else setAutosaveState("error");
+      handleSaveFailure(message, manual);
       return { error: message };
     } finally {
       saveInFlightRef.current = false;
@@ -261,7 +288,14 @@ export function RealAnnualReportForm({
     startTransition(async () => {
       const result = await submit(answers, statuses);
       if (result.error) {
-        toast.error("Couldn't submit", { description: result.error });
+        if (isAuthFailureMessage(result.error)) {
+          toast.error("Your session may have expired — the report was NOT submitted", {
+            description: 'Open a new tab, log in again, then come back here and click "Submit" again.',
+            duration: Infinity,
+          });
+        } else {
+          toast.error("Couldn't submit", { description: result.error });
+        }
         return;
       }
       setStatus("SUBMITTED");
